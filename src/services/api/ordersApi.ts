@@ -113,6 +113,8 @@ export interface BackendOrderDetail {
   paymentMethodKind?: string | null;
   estimatedWeightLb?: number | null;
   pricePerPound?: number | string | null;
+  /** Libras cubiertas por el peso incluido de la membresía; no se cobran. */
+  includedWeightLb?: number | string | null;
   itemsSubtotal: number | string;
   extrasTotal: number | string;
   discount: number | string;
@@ -603,6 +605,7 @@ export function mapBackendOrderToOrder(
       pricingModel: ((detail?.pricingModel || existing?.pricing?.pricingModel) as any) ?? 'FIXED',
       pricingStatus: (raw.pricingStatus as any) ?? 'CALCULATED',
       amountKnown: raw.pricingStatus !== 'PENDING_WEIGHT',
+      includedWeightLb: Number(detail?.includedWeightLb) || undefined,
     },
     pickup: {
       date: pickupDate,

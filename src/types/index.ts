@@ -87,6 +87,8 @@ export interface OrderPricing {
   amountPaid?: number;
   amountDue?: number;
   amountKnown?: boolean;
+  /** Libras del pedido cubiertas por el peso incluido de la membresía (ya descontadas del subtotal). */
+  includedWeightLb?: number;
   subtotal: number;
   discount: number;
   extrasTotal: number;

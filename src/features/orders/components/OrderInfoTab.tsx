@@ -84,6 +84,7 @@ export const OrderInfoTab: React.FC<OrderInfoTabProps> = ({
   const extrasTotal = pricing.extrasTotal || 0;
   const deliveryFee = pricing.deliveryFee || 0;
   const discount = pricing.discount || 0;
+  const includedWeightLb = pricing.includedWeightLb || 0;
   const adjustmentsTotal = pricing.adjustmentsTotal || 0;
   const total = pricing.total || 0;
   const paid =
@@ -316,6 +317,14 @@ export const OrderInfoTab: React.FC<OrderInfoTabProps> = ({
               <span>Subtotal prendas:</span>
               <span className="tabular-nums">${subtotal.toFixed(2)}</span>
             </div>
+
+            {/* Informativo: el subtotal del servidor ya viene sin estas libras. */}
+            {includedWeightLb > 0 && (
+              <div className="flex justify-between text-emerald-700">
+                <span>Peso incluido en membresía:</span>
+                <span className="tabular-nums">{includedWeightLb.toFixed(2)} lb sin costo</span>
+              </div>
+            )}
 
             {extrasTotal > 0 && (
               <div className="flex justify-between text-slate-600">

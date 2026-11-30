@@ -272,3 +272,22 @@ test('las secciones del detalle son pestañas accesibles con teclado y no desbor
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
 });
+
+test('el desglose informa las libras cubiertas por el peso incluido de la membresía', async ({ page }) => {
+  await mockOrder(page, 'IN_PROCESS', {
+    pricingModel: 'PER_WEIGHT', pricingStatus: 'FINAL', itemsSubtotal: '6.62', extrasTotal: '0',
+    discount: '0', membershipDiscount: '0', logisticsFee: '5', tax: '1.16', total: '12.78',
+    includedWeightLb: '5.59',
+  });
+  await page.goto(`/operations/orders/${ORDER}?tab=order`);
+  const panel = page.getByRole('tabpanel', { name: /^Pedido/ });
+  await expect(panel.getByText('Peso incluido en membresía:')).toBeVisible();
+  await expect(panel.getByText('5.59 lb sin costo')).toBeVisible();
+});
+
+test('sin peso incluido el desglose no muestra esa línea', async ({ page }) => {
+  await mockOrder(page, 'IN_PROCESS', { pricingModel: 'PER_WEIGHT', pricingStatus: 'FINAL', itemsSubtotal: '15' });
+  await page.goto(`/operations/orders/${ORDER}?tab=order`);
+  await expect(page.getByRole('tabpanel', { name: /^Pedido/ }).getByText('Subtotal prendas:')).toBeVisible();
+  await expect(page.getByText('Peso incluido en membresía:')).toHaveCount(0);
+});
