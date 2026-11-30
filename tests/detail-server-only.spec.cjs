@@ -247,7 +247,7 @@ test('las secciones del detalle son pestañas accesibles con teclado y no desbor
   await mockOrder(page, 'CONFIRMED');
   await page.goto(`/operations/orders/${ORDER}`);
   const tablist = page.getByRole('tablist', { name: 'Secciones de la solicitud' });
-  await expect(tablist.getByRole('tab')).toHaveCount(4);
+  await expect(tablist.getByRole('tab')).toHaveCount(5);
   const operation = tablist.getByRole('tab', { name: 'Operación' });
   await expect(operation).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('tabpanel', { name: 'Operación' })).toBeVisible();
@@ -259,7 +259,7 @@ test('las secciones del detalle son pestañas accesibles con teclado y no desbor
   await expect(pedido).toBeFocused();
   await expect(page.getByRole('tabpanel', { name: /^Pedido/ })).toContainText('Forma de pago registrada');
   await page.keyboard.press('End');
-  await expect(tablist.getByRole('tab', { name: /^Actividad/ })).toBeFocused();
+  await expect(tablist.getByRole('tab', { name: /^Chat/ })).toBeFocused();
   await page.keyboard.press('Home');
   await expect(operation).toHaveAttribute('aria-selected', 'true');
 
