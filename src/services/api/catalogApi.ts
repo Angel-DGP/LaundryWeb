@@ -18,12 +18,18 @@ function unwrapList<T>(
 export interface CreateGarmentDto {
   name: string;
   basePrice: number;
+  description?: string | null;
+  category?: string | null;
+  estimatedHours?: number | null;
   icon?: string;
 }
 
 export interface UpdateGarmentDto {
   name?: string;
   basePrice?: number;
+  description?: string | null;
+  category?: string | null;
+  estimatedHours?: number | null;
   icon?: string;
   active?: boolean;
 }
@@ -31,6 +37,9 @@ export interface UpdateGarmentDto {
 export interface GarmentResponse {
   id: string;
   name: string;
+  description?: string | null;
+  category?: string | null;
+  estimatedHours?: number | null;
   basePrice: number | string;
   icon?: string | null;
   active: boolean;
@@ -131,13 +140,13 @@ export async function updateService(
 
 export interface CreateExtraDto {
   name: string;
-  description?: string;
+  description?: string | null;
   price: number;
 }
 
 export interface UpdateExtraDto {
   name?: string;
-  description?: string;
+  description?: string | null;
   price?: number;
   active?: boolean;
 }
@@ -183,17 +192,27 @@ export async function updateExtra(
 
 export interface CreateMembershipPlanDto {
   name: string;
+  description?: string | null;
   priceMonthly: number;
-  weeklyPickups?: number;
+  interval?: 'MONTHLY' | 'QUARTERLY' | 'YEARLY';
+  includedWeight?: number | null;
+  weightUnit?: 'KG' | 'LB';
+  weeklyPickups?: number | null;
   garmentDiscountPercent: number;
+  priorityService?: boolean;
   benefits: string[];
 }
 
 export interface UpdateMembershipPlanDto {
   name?: string;
+  description?: string | null;
   priceMonthly?: number;
-  weeklyPickups?: number;
+  interval?: 'MONTHLY' | 'QUARTERLY' | 'YEARLY';
+  includedWeight?: number | null;
+  weightUnit?: 'KG' | 'LB';
+  weeklyPickups?: number | null;
   garmentDiscountPercent?: number;
+  priorityService?: boolean;
   benefits?: string[];
   active?: boolean;
 }
@@ -203,12 +222,29 @@ export interface MembershipPlanResponse {
   name: string;
   description?: string | null;
   priceMonthly: number | string;
+  interval?: 'MONTHLY' | 'QUARTERLY' | 'YEARLY' | null;
+  includedWeight?: number | string | null;
+  weightUnit?: 'KG' | 'LB' | null;
   weeklyPickups?: number | null;
   garmentDiscountPercent: number | string;
+  priorityService?: boolean;
   benefits?: string[] | null;
   active?: boolean;
+  activeSubscribersCount?: number;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface MembershipSubscriber {
+  customerId: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  startedAt: string | null;
+  expiresAt: string | null;
+  status: 'ACTIVE' | 'CANCELLED' | 'EXPIRED';
+  weeklyPickupsUsed: number;
+  weeklyPickupsLimit: number | null;
 }
 
 export async function getMemberships(): Promise<MembershipPlanResponse[]> {
@@ -243,10 +279,23 @@ export async function updateMembership(
   });
 }
 
+export async function getMembershipSubscribers(
+  planId: string,
+): Promise<MembershipSubscriber[]> {
+  return apiRequest<MembershipSubscriber[]>(
+    `/catalog/memberships/${planId}/subscribers`,
+    {
+      method: 'GET',
+      token: session.getToken(),
+    },
+  );
+}
+
 // --- 5. PROMOTIONS (/catalog/promotions) ---
 
 export interface CreatePromotionDto {
   code: string;
+  name?: string | null;
   description?: string;
   discountType: 'PERCENTAGE' | 'FIXED';
   discountValue: number;
@@ -254,15 +303,20 @@ export interface CreatePromotionDto {
   validFrom?: string;
   validUntil?: string;
   maxUses?: number;
+  maxUsesPerCustomer?: number | null;
+  firstOrderOnly?: boolean;
 }
 
 export interface UpdatePromotionDto {
+  name?: string | null;
   description?: string;
   discountValue?: number;
   minOrderAmount?: number;
   validFrom?: string;
   validUntil?: string;
   maxUses?: number;
+  maxUsesPerCustomer?: number | null;
+  firstOrderOnly?: boolean;
   active?: boolean;
 }
 
@@ -277,6 +331,9 @@ export interface PromotionResponse {
   validFrom?: string | null;
   validUntil?: string | null;
   maxUses?: number | null;
+  maxUsesPerCustomer?: number | null;
+  firstOrderOnly?: boolean;
+  isPersonal?: boolean;
   usedCount?: number | null;
   usageCount?: number | null;
   active?: boolean;
@@ -316,11 +373,19 @@ export async function updatePromotion(
 
 // --- 6. REWARDS (/catalog/rewards) ---
 
+export type RewardFulfillmentType = 'NONE' | 'WALLET_CREDIT' | 'PROMO_COUPON';
+
 export interface CreateRewardDto {
   title: string;
   description?: string;
   category?: string;
   pointsCost: number;
+  fulfillmentType?: RewardFulfillmentType;
+  walletCreditAmount?: number | null;
+  couponDiscountType?: 'PERCENTAGE' | 'FIXED' | null;
+  couponDiscountValue?: number | null;
+  couponMinOrderAmount?: number | null;
+  couponValidityDays?: number | null;
 }
 
 export interface UpdateRewardDto {
@@ -328,6 +393,12 @@ export interface UpdateRewardDto {
   description?: string;
   category?: string;
   pointsCost?: number;
+  fulfillmentType?: RewardFulfillmentType;
+  walletCreditAmount?: number | null;
+  couponDiscountType?: 'PERCENTAGE' | 'FIXED' | null;
+  couponDiscountValue?: number | null;
+  couponMinOrderAmount?: number | null;
+  couponValidityDays?: number | null;
   active?: boolean;
 }
 
@@ -337,6 +408,12 @@ export interface RewardResponse {
   description?: string | null;
   category?: string | null;
   pointsCost: number | string;
+  fulfillmentType?: RewardFulfillmentType | null;
+  walletCreditAmount?: number | string | null;
+  couponDiscountType?: 'PERCENTAGE' | 'FIXED' | null;
+  couponDiscountValue?: number | string | null;
+  couponMinOrderAmount?: number | string | null;
+  couponValidityDays?: number | null;
   active?: boolean;
 }
 
@@ -375,28 +452,25 @@ export async function updateReward(
 
 export function mapGarmentToCatalogItem(
   garment: GarmentResponse,
-  existing?: CatalogItem,
 ): CatalogItem {
   const price = Number(garment.basePrice) || 0;
   return {
     id: garment.id,
     name: garment.name,
     category: 'PRENDAS',
-    type: existing?.type || garment.icon || 'Prenda Individual',
-    description: existing?.description || 'Prenda registrada en catálogo',
+    type: garment.category ?? garment.icon ?? 'Prenda Individual',
+    description: garment.description ?? '',
     price,
-    pricingModel: existing?.pricingModel ?? 'FIXED',
-    weightUnit: existing?.weightUnit ?? 'LB',
-    pricePerWeightUnit:
-      existing?.pricingModel === 'PER_WEIGHT' ? price : existing?.pricePerWeightUnit,
-    compatibleWithWeight: existing?.compatibleWithWeight ?? true,
-    customerSelectable: existing?.customerSelectable ?? true,
-    restrictions: existing?.restrictions ?? [],
-    estimatedHours: existing?.estimatedHours ?? 24,
-    minHours: existing?.minHours ?? 12,
-    maxHours: existing?.maxHours ?? 48,
+    pricingModel: 'FIXED',
+    weightUnit: 'LB',
+    compatibleWithWeight: true,
+    customerSelectable: true,
+    restrictions: [],
+    estimatedHours: garment.estimatedHours ?? 0,
+    minHours: 0,
+    maxHours: 0,
     status: garment.active === false ? 'INACTIVE' : 'ACTIVE',
-    icon: garment.icon ?? existing?.icon,
+    icon: garment.icon ?? undefined,
   };
 }
 
@@ -468,7 +542,7 @@ export async function fetchAllCatalogItems(
     getExtras(),
   ]);
   return [
-    ...garments.map((g) => mapGarmentToCatalogItem(g, byId.get(g.id))),
+    ...garments.map((g) => mapGarmentToCatalogItem(g)),
     ...services.map((s) => mapServiceToCatalogItem(s, byId.get(s.id))),
     ...extras.map((e) => mapExtraToCatalogItem(e, byId.get(e.id))),
   ];
@@ -476,85 +550,83 @@ export async function fetchAllCatalogItems(
 
 export function mapMembershipResponseToPlan(
   raw: MembershipPlanResponse,
-  existing?: MembershipPlan,
 ): MembershipPlan {
   const benefits = Array.isArray(raw.benefits) ? raw.benefits : [];
   return {
     id: raw.id,
     name: raw.name,
-    description:
-      raw.description ??
-      existing?.description ??
-      (benefits.length ? benefits[0] : 'Plan de suscripción comercial'),
+    description: raw.description ?? '',
     price: Number(raw.priceMonthly) || 0,
-    interval: existing?.interval ?? 'MONTHLY',
-    includedWeight: existing?.includedWeight ?? 0,
-    weightUnit: existing?.weightUnit ?? 'KG',
-    includedPickups: Number(raw.weeklyPickups ?? existing?.includedPickups ?? 0),
+    interval: raw.interval ?? 'MONTHLY',
+    includedWeight: raw.includedWeight != null ? Number(raw.includedWeight) || 0 : 0,
+    weightUnit: raw.weightUnit === 'LB' ? 'LB' : 'KG',
+    includedPickups: raw.weeklyPickups === null ? null : Number(raw.weeklyPickups ?? 0),
     discountPercent: Number(raw.garmentDiscountPercent) || 0,
-    priorityService: existing?.priorityService ?? false,
+    priorityService: Boolean(raw.priorityService),
     benefits,
     status: raw.active === false ? 'INACTIVE' : 'ACTIVE',
-    createdAt: raw.createdAt ?? existing?.createdAt ?? new Date().toISOString(),
+    activeSubscribersCount: raw.activeSubscribersCount ?? 0,
+    createdAt: raw.createdAt ?? new Date().toISOString(),
     updatedAt: raw.updatedAt ?? new Date().toISOString(),
   };
 }
 
 export function mapPromotionResponseToPromotion(
   raw: PromotionResponse,
-  existing?: Promotion,
 ): Promotion {
-  const startDate = raw.validFrom
-    ? raw.validFrom.slice(0, 10)
-    : (existing?.startDate ?? new Date().toISOString().slice(0, 10));
-  const endDate = raw.validUntil
-    ? raw.validUntil.slice(0, 10)
-    : (existing?.endDate ?? '2026-12-31');
+  const startDate = raw.validFrom ? raw.validFrom.slice(0, 10) : '';
+  const endDate = raw.validUntil ? raw.validUntil.slice(0, 10) : '';
   const nowIso = new Date().toISOString().slice(0, 10);
   let status: Promotion['status'] = 'ACTIVE';
   if (raw.active === false) {
     status = 'PAUSED';
-  } else if (endDate < nowIso) {
+  } else if (endDate && endDate < nowIso) {
     status = 'EXPIRED';
-  } else if (startDate > nowIso) {
+  } else if (startDate && startDate > nowIso) {
     status = 'SCHEDULED';
   }
 
   return {
     id: raw.id,
     code: raw.code,
-    name: raw.name || existing?.name || raw.description || `Campaña ${raw.code}`,
-    description: raw.description ?? existing?.description ?? '',
+    name: raw.name || raw.description || `Campaña ${raw.code}`,
+    description: raw.description ?? '',
     discountType: raw.discountType ?? 'PERCENTAGE',
     discountValue: Number(raw.discountValue) || 0,
-    minOrderAmount: Number(raw.minOrderAmount ?? existing?.minOrderAmount ?? 0),
-    usageLimit: Number(raw.maxUses ?? existing?.usageLimit ?? 100),
-    usageCount: Number(raw.usedCount ?? raw.usageCount ?? existing?.usageCount ?? 0),
-    applicableServices: existing?.applicableServices?.length
-      ? existing.applicableServices
-      : ['Todos los servicios'],
+    minOrderAmount: Number(raw.minOrderAmount ?? 0) || 0,
+    usageLimit: raw.maxUses != null ? Number(raw.maxUses) : 0,
+    usageCount: Number(raw.usedCount ?? raw.usageCount ?? 0) || 0,
+    maxUsesPerCustomer: raw.maxUsesPerCustomer ?? null,
+    firstOrderOnly: Boolean(raw.firstOrderOnly),
+    isPersonal: Boolean(raw.isPersonal),
+    applicableServices: ['Todos los servicios'],
     startDate,
     endDate,
     status,
-    imageUrl: existing?.imageUrl,
   };
 }
 
 export function mapRewardResponseToReward(
   raw: RewardResponse,
-  existing?: Reward,
 ): Reward {
   return {
     id: raw.id,
     name: raw.title,
-    description:
-      raw.description ??
-      existing?.description ??
-      (raw.category ? `Categoría: ${raw.category}` : ''),
+    description: raw.description ?? '',
+    category: raw.category ?? 'GENERAL',
     pointsCost: Number(raw.pointsCost) || 0,
-    minPurchases: existing?.minPurchases ?? 1,
-    minSpend: existing?.minSpend ?? 0,
-    validityDays: existing?.validityDays ?? 30,
+    fulfillmentType: raw.fulfillmentType ?? 'NONE',
+    walletCreditAmount:
+      raw.walletCreditAmount != null ? Number(raw.walletCreditAmount) : null,
+    couponDiscountType: raw.couponDiscountType ?? null,
+    couponDiscountValue:
+      raw.couponDiscountValue != null ? Number(raw.couponDiscountValue) : null,
+    couponMinOrderAmount:
+      raw.couponMinOrderAmount != null ? Number(raw.couponMinOrderAmount) : null,
+    couponValidityDays: raw.couponValidityDays ?? null,
+    minPurchases: 0,
+    minSpend: 0,
+    validityDays: raw.couponValidityDays ?? 30,
     status: raw.active === false ? 'INACTIVE' : 'ACTIVE',
   };
 }
