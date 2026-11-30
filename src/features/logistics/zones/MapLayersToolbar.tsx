@@ -130,7 +130,7 @@ export function MapLayersToolbar({
                 <option value="">Todos los estados</option>
                 <option value="AVAILABLE">Disponible</option>
                 <option value="ON_SERVICE">En servicio</option>
-                <option value="BREAK">En descanso</option>
+                <option value="BREAK">En pausa</option>
                 <option value="OFFLINE">Desconectado</option>
                 <option value="INACTIVE_ALERT">Con alerta / Sin señal</option>
               </select>

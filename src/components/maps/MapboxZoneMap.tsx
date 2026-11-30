@@ -73,7 +73,7 @@ function markerColorsFor(point: MapPoint): { bg: string; ring: string; tag: stri
       return { bg: '#0284C7', ring: '#7DD3FC', tag: 'En servicio' };
     }
     if (point.status === 'BREAK') {
-      return { bg: '#D97706', ring: '#FDE68A', tag: 'Descanso' };
+      return { bg: '#D97706', ring: '#FDE68A', tag: 'En pausa' };
     }
     return { bg: '#16A34A', ring: '#BBF7D0', tag: 'Disponible' };
   }
