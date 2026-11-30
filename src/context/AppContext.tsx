@@ -103,15 +103,6 @@ interface AppContextType {
     >,
   ) => Facility;
   updateFacility: (facility: Facility) => void;
-  createCatalogItem: (item: Omit<CatalogItem, 'id'>) => CatalogItem;
-  updateCatalogItem: (item: CatalogItem) => void;
-  createPromotion: (promo: Omit<Promotion, 'id' | 'usageCount'>) => boolean;
-  createReward: (reward: Omit<Reward, 'id'>) => Reward;
-  updateRedemptionStatus: (
-    id: string,
-    status: RewardRedemption['status'],
-    notes?: string,
-  ) => boolean;
   updateSettings: (settings: SystemSettings) => void;
   // Toasts
   toasts: ToastMessage[];
@@ -450,79 +441,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     });
   };
 
-  const createCatalogItem = (data: Omit<CatalogItem, 'id'>) => {
-    const itm = storageService.createCatalogItem(data);
-    showToast({
-      type: 'success',
-      title: 'Ítem agregado al catálogo',
-      message: itm.name,
-    });
-    return itm;
-  };
-
-  const updateCatalogItem = (itm: CatalogItem) => {
-    storageService.updateCatalogItem(itm);
-    showToast({
-      type: 'info',
-      title: 'Ítem de catálogo actualizado',
-    });
-  };
-
-  const createPromotion = (promo: Omit<Promotion, 'id' | 'usageCount'>) => {
-    const res = storageService.createPromotion(promo);
-    if (res.success) {
-      showToast({
-        type: 'success',
-        title: 'Promoción creada exitosamente',
-        message: `Código: ${promo.code} (${promo.discountValue}${promo.discountType === 'PERCENTAGE' ? '%' : '$'})`,
-      });
-      return true;
-    } else {
-      showToast({
-        type: 'error',
-        title: 'Error al crear promoción',
-        message: res.error,
-      });
-      return false;
-    }
-  };
-
-  const createReward = (data: Omit<Reward, 'id'>) => {
-    const rew = storageService.createReward(data);
-    showToast({
-      type: 'success',
-      title: 'Recompensa creada en el catálogo de fidelización',
-      message: rew.name,
-    });
-    return rew;
-  };
-
-  const updateRedemptionStatus = (
-    id: string,
-    status: RewardRedemption['status'],
-    notes?: string,
-  ) => {
-    try {
-      const res = storageService.updateRedemptionStatus(id, status, notes);
-      if (res.success) {
-        showToast({
-          type: status === 'APPROVED' ? 'success' : 'info',
-          title: `Canje de recompensa ${status}`,
-          message: notes,
-        });
-        return true;
-      }
-      return false;
-    } catch (error) {
-      showToast({
-        type: 'error',
-        title: 'No se pudo revisar el canje',
-        message: error instanceof Error ? error.message : String(error),
-      });
-      return false;
-    }
-  };
-
   const updateSettings = (st: SystemSettings) => {
     storageService.updateSettings(st);
     showToast({
@@ -561,11 +479,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         updateDriver,
         createFacility,
         updateFacility,
-        createCatalogItem,
-        updateCatalogItem,
-        createPromotion,
-        createReward,
-        updateRedemptionStatus,
         updateSettings,
         toasts,
         showToast,

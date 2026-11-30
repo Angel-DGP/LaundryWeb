@@ -33,7 +33,7 @@ async function mockOrder(page, status, extra = {}) {
 test('en etapas del chofer el detalle solo informa y no hay cambio de estado local', async ({ page }) => {
   await mockOrder(page, 'HEADING_TO_PICKUP');
   await page.goto(`/operations/orders/${ORDER}`);
-  await expect(page.getByRole('heading', { name: 'Conductor en camino a recoger' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Chofer en camino a recoger' })).toBeVisible();
   await expect(page.getByText(/Lo registra el chofer desde su app/)).toBeVisible();
   for (const local of [
     'Marcar llegada al domicilio',
@@ -247,7 +247,7 @@ test('las secciones del detalle son pestañas accesibles con teclado y no desbor
   await mockOrder(page, 'CONFIRMED');
   await page.goto(`/operations/orders/${ORDER}`);
   const tablist = page.getByRole('tablist', { name: 'Secciones de la solicitud' });
-  await expect(tablist.getByRole('tab')).toHaveCount(4);
+  await expect(tablist.getByRole('tab')).toHaveCount(5);
   const operation = tablist.getByRole('tab', { name: 'Operación' });
   await expect(operation).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('tabpanel', { name: 'Operación' })).toBeVisible();
@@ -259,7 +259,7 @@ test('las secciones del detalle son pestañas accesibles con teclado y no desbor
   await expect(pedido).toBeFocused();
   await expect(page.getByRole('tabpanel', { name: /^Pedido/ })).toContainText('Forma de pago registrada');
   await page.keyboard.press('End');
-  await expect(tablist.getByRole('tab', { name: /^Actividad/ })).toBeFocused();
+  await expect(tablist.getByRole('tab', { name: /^Chat/ })).toBeFocused();
   await page.keyboard.press('Home');
   await expect(operation).toHaveAttribute('aria-selected', 'true');
 
@@ -271,4 +271,23 @@ test('las secciones del detalle son pestañas accesibles con teclado y no desbor
     await page.setViewportSize({ width, height: 900 });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
+});
+
+test('el desglose informa las libras cubiertas por el peso incluido de la membresía', async ({ page }) => {
+  await mockOrder(page, 'IN_PROCESS', {
+    pricingModel: 'PER_WEIGHT', pricingStatus: 'FINAL', itemsSubtotal: '6.62', extrasTotal: '0',
+    discount: '0', membershipDiscount: '0', logisticsFee: '5', tax: '1.16', total: '12.78',
+    includedWeightLb: '5.59',
+  });
+  await page.goto(`/operations/orders/${ORDER}?tab=order`);
+  const panel = page.getByRole('tabpanel', { name: /^Pedido/ });
+  await expect(panel.getByText('Peso incluido en membresía:')).toBeVisible();
+  await expect(panel.getByText('5.59 lb sin costo')).toBeVisible();
+});
+
+test('sin peso incluido el desglose no muestra esa línea', async ({ page }) => {
+  await mockOrder(page, 'IN_PROCESS', { pricingModel: 'PER_WEIGHT', pricingStatus: 'FINAL', itemsSubtotal: '15' });
+  await page.goto(`/operations/orders/${ORDER}?tab=order`);
+  await expect(page.getByRole('tabpanel', { name: /^Pedido/ }).getByText('Subtotal prendas:')).toBeVisible();
+  await expect(page.getByText('Peso incluido en membresía:')).toHaveCount(0);
 });

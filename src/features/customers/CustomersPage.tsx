@@ -2,7 +2,21 @@ import { Modal } from '../../shared/ui/Modal';
 import { operationalStage } from '../../services/fulfillment';
 import React, { useState, useMemo, useEffect } from 'react';
 import { motion } from 'motion/react';
-import { listCustomers } from '../../services/api/customersApi';
+import {
+  assignCustomerMembership,
+  listCustomers,
+} from '../../services/api/customersApi';
+import {
+  adjustCustomerPointsApi,
+  getCustomerPoints,
+  mapServerLedgerEntry,
+} from '../../services/api/pointsApi';
+import {
+  getMemberships,
+  mapMembershipResponseToPlan,
+} from '../../services/api/catalogApi';
+import type { MembershipPlan } from '../commercial/membershipPlans';
+import type { Customer, PointsLedgerEntry } from '../../types';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { PageHeader } from '../../components/common/PageHeader';
@@ -12,7 +26,6 @@ import { AnimatedPillTabs } from '../../components/ui/AnimatedPillTabs';
 import { StaggerContainer, StaggerItem } from '../../components/ui/StaggerList';
 import { AnimatedMetricValue } from '../../components/ui/AnimatedMetricValue';
 import { btnPrimary } from '../../shared/ui/controls';
-import { Customer } from '../../types';
 import {
   Users,
   Award,
@@ -30,12 +43,21 @@ import {
 } from 'lucide-react';
 
 export const CustomersPage: React.FC = () => {
-  const { orders, pointsLedger, adjustCustomerPoints, currentUser } = useApp();
+  const { orders, currentUser, showToast } = useApp();
   const navigate = useNavigate();
 
   // Los clientes vienen del servidor: así aparecen apenas se registran y se aprueban.
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [membershipPlans, setMembershipPlans] = useState<MembershipPlan[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const refreshCustomers = () =>
+    listCustomers()
+      .then((rows) => setCustomers(rows))
+      .catch((e: unknown) =>
+        setLoadError(
+          e instanceof Error ? e.message : 'No se pudo cargar el directorio.',
+        ),
+      );
   useEffect(() => {
     let active = true;
     listCustomers()
@@ -46,6 +68,18 @@ export const CustomersPage: React.FC = () => {
           e instanceof Error ? e.message : 'No se pudo cargar el directorio.',
         ),
       );
+    getMemberships()
+      .then((plans) => {
+        if (!active) return;
+        setMembershipPlans(
+          plans
+            .map(mapMembershipResponseToPlan)
+            .filter((p) => p.status === 'ACTIVE'),
+        );
+      })
+      .catch(() => {
+        // Opcional en el directorio si falla la consulta de planes.
+      });
     return () => {
       active = false;
     };
@@ -62,14 +96,55 @@ export const CustomersPage: React.FC = () => {
     'PROFILE' | 'ORDERS' | 'POINTS' | 'MEMBERSHIP'
   >('PROFILE');
 
-  // Points adjustment state (Ledger rule #39)
+  // Points adjustment & server ledger state
+  const [serverLedger, setServerLedger] = useState<PointsLedgerEntry[]>([]);
+  const [ledgerLoading, setLedgerLoading] = useState(false);
+  const [ledgerError, setLedgerError] = useState('');
   const [isAdjustingPoints, setIsAdjustingPoints] = useState(false);
   const [pointsDelta, setPointsDelta] = useState(0);
   const [pointsReason, setPointsReason] = useState(
     'Bonificación por fidelidad o cortesía comercial',
   );
+  const [adjustSaving, setAdjustSaving] = useState(false);
+
+  const [selectedPlanId, setSelectedPlanId] = useState<string>('');
+  const [membershipReason, setMembershipReason] = useState('');
+  const [savingMembership, setSavingMembership] = useState(false);
 
   const selectedCustomer = customers.find((c) => c.id === selectedCustomerId);
+  useEffect(() => {
+    setSelectedPlanId(selectedCustomer?.membershipPlanId ?? '');
+    setMembershipReason('');
+  }, [selectedCustomer?.id, selectedCustomer?.membershipPlanId]);
+
+  const handleAssignMembership = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCustomer) return;
+    setSavingMembership(true);
+    try {
+      await assignCustomerMembership(
+        selectedCustomer.id,
+        selectedPlanId || null,
+        membershipReason,
+      );
+      await refreshCustomers();
+      showToast({
+        type: 'success',
+        title: selectedPlanId ? 'Membresía asignada' : 'Membresía cancelada',
+        message: selectedCustomer.fullName,
+      });
+      setMembershipReason('');
+    } catch (cause) {
+      showToast({
+        type: 'error',
+        title: 'No se pudo actualizar la membresía',
+        message:
+          cause instanceof Error ? cause.message : 'Error de servidor.',
+      });
+    } finally {
+      setSavingMembership(false);
+    }
+  };
 
   // KPIs
   const totalCustomers = customers.length;
@@ -120,17 +195,73 @@ export const CustomersPage: React.FC = () => {
     return orders.filter((o) => o.customerId === selectedCustomer.id);
   }, [orders, selectedCustomer]);
 
-  // Customer ledger entries
-  const customerLedger = useMemo(() => {
-    if (!selectedCustomer) return [];
-    return pointsLedger.filter((l) => l.customerId === selectedCustomer.id);
-  }, [pointsLedger, selectedCustomer]);
+  const loadCustomerLedger = (customerId: string) => {
+    setLedgerLoading(true);
+    setLedgerError('');
+    getCustomerPoints(customerId)
+      .then((res) => {
+        setServerLedger(res.entries.map(mapServerLedgerEntry));
+        setCustomers((prev) =>
+          prev.map((c) =>
+            c.id === customerId ? { ...c, points: res.balance } : c,
+          ),
+        );
+      })
+      .catch((cause: unknown) => {
+        setLedgerError(
+          cause instanceof Error
+            ? cause.message
+            : 'No se pudo cargar el historial de puntos.',
+        );
+      })
+      .finally(() => setLedgerLoading(false));
+  };
 
-  const handleAdjustPointsSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (!selectedCustomerId) {
+      setServerLedger([]);
+      return;
+    }
+    loadCustomerLedger(selectedCustomerId);
+  }, [selectedCustomerId]);
+
+  const handleAdjustPointsSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCustomer || !pointsReason.trim()) return;
-    adjustCustomerPoints(selectedCustomer.id, pointsDelta, pointsReason);
-    setIsAdjustingPoints(false);
+    if (!Number.isInteger(pointsDelta) || pointsDelta === 0) {
+      showToast({
+        type: 'error',
+        title: 'Cantidad inválida',
+        message: 'Ingresa una cantidad entera distinta de cero.',
+      });
+      return;
+    }
+    setAdjustSaving(true);
+    try {
+      await adjustCustomerPointsApi({
+        customerId: selectedCustomer.id,
+        points: pointsDelta,
+        reason: pointsReason.trim(),
+      });
+      loadCustomerLedger(selectedCustomer.id);
+      void refreshCustomers();
+      setIsAdjustingPoints(false);
+      setPointsDelta(0);
+      showToast({
+        type: 'success',
+        title: 'Puntos ajustados',
+        message: `${pointsDelta > 0 ? `+${pointsDelta}` : pointsDelta} pts a ${selectedCustomer.fullName}`,
+      });
+    } catch (cause) {
+      showToast({
+        type: 'error',
+        title: 'No se pudo ajustar los puntos',
+        message:
+          cause instanceof Error ? cause.message : 'Error del servidor.',
+      });
+    } finally {
+      setAdjustSaving(false);
+    }
   };
 
   return (
@@ -365,16 +496,17 @@ export const CustomersPage: React.FC = () => {
 
           {/* Drawer Tabs */}
           <div className="px-5 py-3 border-b border-slate-200/80 bg-slate-50/50 overflow-x-auto">
-            <AnimatedPillTabs<'PROFILE' | 'ORDERS' | 'POINTS'>
+            <AnimatedPillTabs<'PROFILE' | 'ORDERS' | 'POINTS' | 'MEMBERSHIP'>
               layoutId="customer-360-tabs"
               ariaLabel="Secciones del perfil de cliente"
               size="sm"
-              value={drawerTab === 'MEMBERSHIP' ? 'PROFILE' : drawerTab}
+              value={drawerTab}
               onChange={setDrawerTab}
               items={[
                 { id: 'PROFILE', label: 'Perfil & Direcciones' },
                 { id: 'ORDERS', label: 'Solicitudes', count: customerOrders.length },
                 { id: 'POINTS', label: 'Ledger de Puntos' },
+                { id: 'MEMBERSHIP', label: 'Membresía' },
               ]}
             />
           </div>
@@ -538,21 +670,32 @@ export const CustomersPage: React.FC = () => {
                       </button>
                       <button
                         type="submit"
-                        className="px-3 py-1.5 bg-[#0F4C81] hover:bg-[#0A3660] text-white font-bold rounded-lg text-xs cursor-pointer"
+                        disabled={adjustSaving}
+                        className="px-3 py-1.5 bg-[#0F4C81] hover:bg-[#0A3660] disabled:opacity-50 text-white font-bold rounded-lg text-xs cursor-pointer"
                       >
-                        Guardar Ajuste
+                        {adjustSaving ? 'Guardando...' : 'Guardar Ajuste'}
                       </button>
                     </div>
                   </form>
                 )}
 
+                {ledgerError && (
+                  <p role="alert" className="rounded-lg bg-rose-50 p-3 text-xs text-rose-800">
+                    {ledgerError}
+                  </p>
+                )}
+
                 <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden bg-white">
-                  {customerLedger.length === 0 ? (
+                  {ledgerLoading ? (
+                    <p className="text-slate-400 italic p-4 text-center">
+                      Cargando movimientos de puntos...
+                    </p>
+                  ) : serverLedger.length === 0 ? (
                     <p className="text-slate-400 italic p-4 text-center">
                       Sin movimientos de puntos registrados.
                     </p>
                   ) : (
-                    customerLedger.map((led) => (
+                    serverLedger.map((led) => (
                       <div
                         key={led.id}
                         className="p-2.5 flex items-center justify-between text-xs"
@@ -579,6 +722,81 @@ export const CustomersPage: React.FC = () => {
                     ))
                   )}
                 </div>
+              </div>
+            )}
+
+            {drawerTab === 'MEMBERSHIP' && (
+              <div className="space-y-4">
+                <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 space-y-1.5">
+                  <span className="font-bold text-slate-900 block">
+                    Suscripción Actual
+                  </span>
+                  <p className="text-slate-700">
+                    Plan:{' '}
+                    <span className="font-semibold text-[#0F4C81]">
+                      {selectedCustomer.membership ?? 'Sin membresía'}
+                    </span>
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Estado: {selectedCustomer.membershipStatus ?? 'Sin suscripción'}
+                    {selectedCustomer.membershipStartedAt
+                      ? ` · Inicio: ${selectedCustomer.membershipStartedAt.slice(0, 10)}`
+                      : ''}
+                    {selectedCustomer.membershipExpiresAt
+                      ? ` · Vence: ${selectedCustomer.membershipExpiresAt.slice(0, 10)}`
+                      : ''}
+                  </p>
+                </div>
+
+                {currentUser.role === 'ADMIN' && (
+                  <form
+                    onSubmit={handleAssignMembership}
+                    className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-3"
+                  >
+                    <span className="font-bold text-slate-900 block">
+                      Gestión Administrativa de Membresía
+                    </span>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                        Plan asignado
+                      </label>
+                      <select
+                        value={selectedPlanId}
+                        onChange={(e) => setSelectedPlanId(e.target.value)}
+                        className="w-full p-2 bg-[#F7F9FC] border border-slate-300 rounded-lg text-xs"
+                      >
+                        <option value="">Sin membresía (cancelar actual)</option>
+                        {membershipPlans.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} (${p.price.toFixed(2)} · {p.discountPercent}% dto.)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                        Motivo / Nota (opcional)
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={300}
+                        value={membershipReason}
+                        onChange={(e) => setMembershipReason(e.target.value)}
+                        placeholder="Ej.: Cortesía comercial o cambio de plan"
+                        className="w-full p-2 bg-[#F7F9FC] border border-slate-300 rounded-lg text-xs"
+                      />
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={savingMembership}
+                        className="px-4 py-2 bg-[#0F4C81] hover:bg-[#0A3660] disabled:opacity-50 text-white font-semibold rounded-lg text-xs cursor-pointer"
+                      >
+                        {savingMembership ? 'Guardando...' : 'Guardar membresía'}
+                      </button>
+                    </div>
+                  </form>
+                )}
               </div>
             )}
           </div>

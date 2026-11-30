@@ -84,6 +84,7 @@ export const OrderInfoTab: React.FC<OrderInfoTabProps> = ({
   const extrasTotal = pricing.extrasTotal || 0;
   const deliveryFee = pricing.deliveryFee || 0;
   const discount = pricing.discount || 0;
+  const includedWeightLb = pricing.includedWeightLb || 0;
   const adjustmentsTotal = pricing.adjustmentsTotal || 0;
   const total = pricing.total || 0;
   const paid =
@@ -107,7 +108,8 @@ export const OrderInfoTab: React.FC<OrderInfoTabProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* 0. Atención requerida de pago (al inicio si está pendiente, UX-06) */}
+      {/* Único aviso de pago pendiente de la pestaña, con su única acción (UX-06). La tarjeta de
+          pago de abajo solo muestra la forma y el estado. */}
       {pricing.paymentStatus !== 'PAID' && (
         <section
           role="region"
@@ -115,17 +117,21 @@ export const OrderInfoTab: React.FC<OrderInfoTabProps> = ({
           className="bg-amber-50/80 rounded-2xl border border-amber-200 p-5 shadow-2xs space-y-3"
         >
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-2 text-amber-900 font-bold text-sm">
-              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-              <span>Pago pendiente de validación en tesorería</span>
-            </div>
-            <span className="px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+            <h2 className="flex items-center gap-2 text-amber-900 font-bold text-sm">
+              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" aria-hidden />
+              <span>Pago pendiente de confirmación</span>
+            </h2>
+            <span className="px-2.5 py-0.5 text-xs font-bold rounded-full bg-amber-100 text-amber-800 border border-amber-300 tabular-nums">
               {paymentMethodLabel(pricing.paymentMethod)} · Saldo: ${due.toFixed(2)}
             </span>
           </div>
 
-          <p className="text-xs text-amber-800">
-            Esta solicitud requiere que tesorería valide el comprobante de transferencia para autorizar la asignación del chofer de recogida.
+          <p className="text-sm text-amber-900">
+            {paid > 0 && due > 0
+              ? `Falta cobrar el saldo final de $${due.toFixed(2)} tras un ajuste de precio. Confírmalo cuando tesorería lo haya verificado.`
+              : pricing.paymentMethod === 'TRANSFERENCIA'
+                ? 'Tesorería debe validar el comprobante de transferencia antes de confirmar el pago.'
+                : 'Confirma el pago cuando tesorería lo haya verificado.'}
           </p>
 
           <div className="flex items-center justify-end pt-1">
@@ -153,16 +159,16 @@ export const OrderInfoTab: React.FC<OrderInfoTabProps> = ({
           <span>Información del Cliente y Sede Operativa</span>
         </h2>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
           {/* Client Details */}
           <div className="space-y-3">
             <div>
-              <span className="text-slate-500 block text-[11px]">Cliente solicitante</span>
+              <span className="text-slate-500 block text-xs">Cliente solicitante</span>
               <div className="flex items-center gap-2 mt-0.5">
                 <span className="font-bold text-sm text-slate-900">
                   {order.customerName || 'Cliente sin nombre registrado'}
                 </span>
-                <span className="text-[10px] font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
+                <span className="text-xs font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
                   {order.customerPlan ? `Plan ${order.customerPlan}` : 'Sin membresía'}
                 </span>
               </div>
@@ -182,14 +188,14 @@ export const OrderInfoTab: React.FC<OrderInfoTabProps> = ({
           {/* Facility & Logistics Zone */}
           <div className="space-y-3 border-t md:border-t-0 md:border-l border-slate-100 md:pl-6">
             <div>
-              <span className="text-slate-500 block text-[11px]">Sede de procesamiento asignada</span>
+              <span className="text-slate-500 block text-xs">Sede de procesamiento asignada</span>
               <span className="font-bold text-slate-900 text-sm block mt-0.5">
                 {order.facilityName || 'Planta principal'}
               </span>
             </div>
 
             <div>
-              <span className="text-slate-500 block text-[11px]">Zona logística</span>
+              <span className="text-slate-500 block text-xs">Zona logística</span>
               <span className="font-semibold text-slate-700">
                 {order.zoneName || 'Zona Centro'}
               </span>
@@ -239,7 +245,7 @@ export const OrderInfoTab: React.FC<OrderInfoTabProps> = ({
                             {item.name || 'Prenda sin nombre registrado'}
                           </span>
                           {item.notes && (
-                            <span className="block text-[10px] text-slate-500 mt-0.5">
+                            <span className="block text-xs text-slate-500 mt-0.5">
                               {item.notes}
                             </span>
                           )}
@@ -301,16 +307,24 @@ export const OrderInfoTab: React.FC<OrderInfoTabProps> = ({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Reconciled Breakdown Card */}
         <section className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs space-y-3">
-          <h3 className="text-sm font-bold text-ink flex items-center gap-2">
+          <h2 className="text-sm font-bold text-ink flex items-center gap-2">
             <Receipt className="w-4 h-4 text-primary" />
             <span>Desglose Económico Conciliado</span>
-          </h3>
+          </h2>
 
           <div className="p-4 bg-surface-muted rounded-2xl border border-line space-y-2 text-xs">
             <div className="flex justify-between text-slate-600">
               <span>Subtotal prendas:</span>
               <span className="tabular-nums">${subtotal.toFixed(2)}</span>
             </div>
+
+            {/* Informativo: el subtotal del servidor ya viene sin estas libras. */}
+            {includedWeightLb > 0 && (
+              <div className="flex justify-between text-emerald-700">
+                <span>Peso incluido en membresía:</span>
+                <span className="tabular-nums">{includedWeightLb.toFixed(2)} lb sin costo</span>
+              </div>
+            )}
 
             {extrasTotal > 0 && (
               <div className="flex justify-between text-slate-600">
@@ -370,15 +384,15 @@ export const OrderInfoTab: React.FC<OrderInfoTabProps> = ({
 
         {/* Payment Method & Confirm Action */}
         <section className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs space-y-4">
-          <h3 className="text-sm font-bold text-ink flex items-center gap-2">
+          <h2 className="text-sm font-bold text-ink flex items-center gap-2">
             <CreditCard className="w-4 h-4 text-primary" />
             <span>Método y Estado de Pago</span>
-          </h3>
+          </h2>
 
           <div className="space-y-3 text-xs">
             <div className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200">
               <div>
-                <span className="text-[11px] text-slate-500 block">Forma de pago registrada</span>
+                <span className="text-xs text-slate-500 block">Forma de pago registrada</span>
                 <span className="font-bold text-slate-800 text-sm">{paymentMethodLabel(pricing.paymentMethod)}</span>
               </div>
               <div>
@@ -389,33 +403,11 @@ export const OrderInfoTab: React.FC<OrderInfoTabProps> = ({
                       : 'bg-amber-100 text-amber-800 border border-amber-200'
                   }`}
                 >
-                  {pricing.paymentStatus === 'PAID' ? 'PAGADO' : 'PENDIENTE DE PAGO'}
+                  {pricing.paymentStatus === 'PAID' ? 'Pagado' : 'Pendiente de pago'}
                 </span>
               </div>
             </div>
 
-            {pricing.paymentStatus !== 'PAID' && (
-              <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-amber-900 space-y-2">
-                <p className="flex items-center gap-1.5 font-semibold">
-                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                  <span>El pago aún no ha sido confirmado en tesorería.</span>
-                </p>
-                <button
-                  onClick={() => void onConfirmPayment()}
-                  disabled={confirmingPayment}
-                  className="w-full py-2 px-3 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  {confirmingPayment ? (
-                    <LoaderCircle className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                  )}
-                  <span>
-                    {confirmingPayment ? 'Confirmando pago...' : 'Confirmar pago verificado'}
-                  </span>
-                </button>
-              </div>
-            )}
           </div>
 
           {/* Adjustments: read-only from server (T-01) */}
@@ -424,7 +416,7 @@ export const OrderInfoTab: React.FC<OrderInfoTabProps> = ({
               Ajustes de precio registrados
               {adjState === 'ready' ? ` (${adjustments.length})` : ''}
             </span>
-            <p className="text-[11px] text-slate-500 mb-2">
+            <p className="text-xs text-slate-500 mb-2">
               Solo lectura. Los ajustes se gestionan en Planta.
             </p>
 
@@ -441,7 +433,7 @@ export const OrderInfoTab: React.FC<OrderInfoTabProps> = ({
                 className="p-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-900 space-y-2"
               >
                 <p className="font-semibold">No se pudieron cargar los ajustes.</p>
-                <p className="text-[11px]">{adjError}</p>
+                <p className="text-xs">{adjError}</p>
                 <button
                   type="button"
                   onClick={() => void loadAdjustments()}
@@ -476,7 +468,7 @@ export const OrderInfoTab: React.FC<OrderInfoTabProps> = ({
                       <div>
                         <span className="font-semibold text-slate-800">{adj.customerMessage}</span>
                         {adj.internalReason && (
-                          <span className="block text-[10px] text-slate-500">
+                          <span className="block text-xs text-slate-500">
                             {adj.internalReason}
                           </span>
                         )}
@@ -489,7 +481,7 @@ export const OrderInfoTab: React.FC<OrderInfoTabProps> = ({
                         >
                           {formatAmount(adj.amountDifference)}
                         </span>
-                        <span className="text-[10px] font-semibold text-slate-500">
+                        <span className="text-xs font-semibold text-slate-500">
                           {ADJ_STATUS[adj.status] ?? adj.status}
                         </span>
                       </div>

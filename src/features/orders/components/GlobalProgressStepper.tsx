@@ -19,14 +19,16 @@ export const MILESTONES: MilestoneStep[] = [
 
 import {
   getMilestoneIndex,
+  isOrderClosed,
   isPendingPaymentOrConfirmation,
 } from '../model/orderDisplay';
 
-export { getMilestoneIndex, isPendingPaymentOrConfirmation };
+export { getMilestoneIndex, isPendingPaymentOrConfirmation, isOrderClosed };
 
 export const GlobalProgressStepper: React.FC<{ order: Order }> = ({ order }) => {
   const stage = operationalStage(order);
   const currentIndex = getMilestoneIndex(stage);
+  const isClosed = isOrderClosed(order);
   const isHeld =
     stage === 'QUARANTINE' ||
     stage === 'INCIDENT' ||
@@ -38,10 +40,10 @@ export const GlobalProgressStepper: React.FC<{ order: Order }> = ({ order }) => 
   return (
     <div className="w-full bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs">
       <div className="flex items-center justify-between mb-3">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+        <h2 className="text-sm font-bold text-ink">
           Progreso Global de la Solicitud
-        </h3>
-        {isHeld && (
+        </h2>
+        {isHeld && !isClosed && (
           <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200">
             <AlertTriangle className="w-3.5 h-3.5" />
             <span>Atención requerida</span>
@@ -54,8 +56,13 @@ export const GlobalProgressStepper: React.FC<{ order: Order }> = ({ order }) => 
           {MILESTONES.map((step, index) => {
             const isStep0Waiting = index === 0 && pendingConfirmation;
             const isCompleted =
-              index === 0 ? !pendingConfirmation && currentIndex >= 0 : index < currentIndex;
+              isClosed
+                ? true
+                : index === 0
+                  ? !pendingConfirmation && currentIndex >= 0
+                  : index < currentIndex;
             const isCurrent =
+              !isClosed &&
               !isStep0Waiting &&
               (index === 0
                 ? false
@@ -80,7 +87,7 @@ export const GlobalProgressStepper: React.FC<{ order: Order }> = ({ order }) => 
                 {index < MILESTONES.length - 1 && (
                   <div
                     className={`absolute top-4 left-1/2 w-full h-0.5 -z-0 transition-colors ${
-                      (index === 0 && !pendingConfirmation) || index < currentIndex
+                      isClosed || (index === 0 && !pendingConfirmation) || index < currentIndex
                         ? 'bg-emerald-500'
                         : 'bg-slate-200'
                     }`}
@@ -135,7 +142,8 @@ export const GlobalProgressStepper: React.FC<{ order: Order }> = ({ order }) => 
                     {step.label}
                   </span>
                   <span
-                    className={`hidden md:block text-[10px] truncate mt-0.5 ${
+                    title={stepDescription}
+                    className={`hidden md:block text-xs truncate mt-0.5 ${
                       isStep0Waiting ? 'text-amber-700 font-medium' : 'text-slate-500'
                     }`}
                   >

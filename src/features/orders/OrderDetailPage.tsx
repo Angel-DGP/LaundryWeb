@@ -11,6 +11,7 @@ import {
   MoreVertical,
   Copy,
   Layers,
+  MessageSquare,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { PageHeader } from '../../components/common/PageHeader';
@@ -41,7 +42,9 @@ import { OperationTab } from './components/OperationTab';
 import { OrderInfoTab } from './components/OrderInfoTab';
 import { LogisticsTab } from './components/LogisticsTab';
 import { ActivityTab } from './components/ActivityTab';
+import { OrderChatTab } from './components/OrderChatTab';
 import { IncidentModal } from './components/IncidentModal';
+import { adminSocketService } from '../../services/realtime/adminSocketService';
 import {
   isIncidentActive,
   useServerIncidents,
@@ -69,6 +72,7 @@ export const OrderDetailPage: React.FC = () => {
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
   const {
+    currentUser,
     orders,
     customers,
     facilities,
@@ -93,11 +97,45 @@ export const OrderDetailPage: React.FC = () => {
   >({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [confirmingPayment, setConfirmingPayment] = useState(false);
-  const [activeTab, setActiveTab] = useState<'operation' | 'order' | 'logistics' | 'activity'>(() => {
+  const [activeTab, setActiveTab] = useState<
+    'operation' | 'order' | 'logistics' | 'activity' | 'chat'
+  >(() => {
     const tabParam = searchParams.get('tab');
-    if (tabParam === 'order' || tabParam === 'logistics' || tabParam === 'activity') return tabParam;
+    if (tabParam === 'order' || tabParam === 'logistics' || tabParam === 'activity' || tabParam === 'chat')
+      return tabParam;
     return 'operation';
   });
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
+
+  useEffect(() => {
+    const requestedTab = searchParams.get('tab');
+    if (requestedTab === 'chat') {
+      setActiveTab('chat');
+      setUnreadChatCount(0);
+      const next = new URLSearchParams(searchParams);
+      next.delete('tab');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+
+  useEffect(() => {
+    const targetOrderId = serverOrder?.id ?? id;
+    if (!targetOrderId) return;
+    adminSocketService.ensureConnected();
+    const unsub = adminSocketService.on(
+      'chat:message:new',
+      (msg: { orderId?: string; senderId?: string }) => {
+        if (
+          msg?.orderId === targetOrderId &&
+          msg.senderId !== currentUser.id &&
+          activeTab !== 'chat'
+        ) {
+          setUnreadChatCount((n) => n + 1);
+        }
+      },
+    );
+    return unsub;
+  }, [serverOrder?.id, id, currentUser.id, activeTab]);
   const [isActionsMenuOpen, setIsActionsMenuOpen] = useState(false);
   const actionsMenu = useRef<HTMLDivElement>(null);
   const actionsTrigger = useRef<HTMLButtonElement>(null);
@@ -425,12 +463,21 @@ export const OrderDetailPage: React.FC = () => {
       <GlobalProgressStepper order={order} />
 
       {/* 3. Secciones de la solicitud (pestañas accesibles y fijas al desplazar) */}
-      <div className="sticky top-0 bg-white/95 backdrop-blur-xs z-20 pt-2 pb-0 -mx-4 px-4 sm:-mx-6 sm:px-6 border-b border-slate-200/90">
+      {/* Se fija bajo la barra superior (h-24, también fija): con top-0 quedaban encima de ella.
+          `data-sticky-tabs` amplía el margen de desplazamiento en index.css para que el foco del
+          teclado no quede tapado por la barra y las pestañas. */}
+      <div
+        data-sticky-tabs
+        className="sticky top-24 bg-white/95 backdrop-blur-xs z-10 pt-2 pb-0 -mx-4 px-4 sm:-mx-6 sm:px-6 border-b border-slate-200/90"
+      >
         <Tabs<typeof activeTab>
           label="Secciones de la solicitud"
           idPrefix="detail"
           value={activeTab}
-          onChange={setActiveTab}
+          onChange={(nextTab) => {
+            setActiveTab(nextTab);
+            if (nextTab === 'chat') setUnreadChatCount(0);
+          }}
           className="border-b-0"
           items={[
             { id: 'operation', label: 'Operación', icon: Sparkles },
@@ -451,6 +498,18 @@ export const OrderDetailPage: React.FC = () => {
                     badge: orderIncidents.length,
                     badgeTone: 'alert' as const,
                     badgeLabel: `${orderIncidents.length} incidencias`,
+                  }
+                : {}),
+            },
+            {
+              id: 'chat',
+              label: 'Chat',
+              icon: MessageSquare,
+              ...(unreadChatCount > 0
+                ? {
+                    badge: unreadChatCount,
+                    badgeTone: 'alert' as const,
+                    badgeLabel: `${unreadChatCount} mensajes nuevos`,
                   }
                 : {}),
             },
@@ -494,6 +553,15 @@ export const OrderDetailPage: React.FC = () => {
           order={order}
           orderIncidents={orderIncidents}
           onOpenIncidentModal={() => setIsIncidentModalOpen(true)}
+        />
+      )}
+
+      {activeTab === 'chat' && (
+        <OrderChatTab
+          orderId={serverOrder?.id ?? order.id}
+          orderStatus={order.status}
+          currentUserId={currentUser.id}
+          onUnreadReset={() => setUnreadChatCount(0)}
         />
       )}
       </TabPanel>
