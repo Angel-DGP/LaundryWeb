@@ -366,7 +366,8 @@ export interface CatalogItem {
 export type DiscountType = 'PERCENTAGE' | 'FIXED';
 
 export interface Promotion {
-  imageUrl?: string;
+  imageUrl?: string | null;
+  hasImage?: boolean;
   id: string;
   name: string;
   code: string;
