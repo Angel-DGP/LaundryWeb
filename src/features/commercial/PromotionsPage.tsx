@@ -1,21 +1,18 @@
-import { Modal } from '../../shared/ui/Modal';
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { useApp } from '../../context/AppContext';
 import {
   getPromotions,
-  createPromotion as createPromotionApi,
-  updatePromotion as updatePromotionApi,
-  uploadPromotionImage,
-  deletePromotionImage,
   mapPromotionResponseToPromotion,
+  type PromotionResponse,
 } from '../../services/api/catalogApi';
+import { PromotionFormModal } from './promotions/PromotionFormModal';
 import { PageHeader } from '../../components/common/PageHeader';
 import { TablePagination, usePagination } from '../../shared/ui/TablePagination';
 import { MetricCard } from '../../components/common/MetricCard';
 import { StaggerContainer, StaggerItem } from '../../components/ui/StaggerList';
 import { btnPrimary } from '../../shared/ui/controls';
-import { DiscountType, Promotion } from '../../types';
+import type { Promotion } from '../../types';
 import {
   Tag,
   Plus,
@@ -24,8 +21,6 @@ import {
   CheckCircle2,
   Edit2,
   Lock,
-  ImagePlus,
-  Trash2,
 } from 'lucide-react';
 
 export const PromotionsPage: React.FC = () => {
@@ -36,24 +31,6 @@ export const PromotionsPage: React.FC = () => {
   const [loadError, setLoadError] = useState('');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [editingPromo, setEditingPromo] = useState<Promotion | null>(null);
-
-  // Form State
-  const [name, setName] = useState('');
-  const [code, setCode] = useState('');
-  const [description, setDescription] = useState('');
-  const [discountType, setDiscountType] = useState<DiscountType>('PERCENTAGE');
-  const [discountValue, setDiscountValue] = useState<number>(15);
-  const [minOrderAmount, setMinOrderAmount] = useState<number>(25);
-  const [usageLimit, setUsageLimit] = useState<number>(0);
-  const [maxUsesPerCustomer, setMaxUsesPerCustomer] = useState<number>(0);
-  const [firstOrderOnly, setFirstOrderOnly] = useState(false);
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
-  const [status, setStatus] = useState<Promotion['status']>('ACTIVE');
-  const [imageFile, setImageFile] = useState<File | null>(null);
-  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
-  const [removeImage, setRemoveImage] = useState(false);
-  const [formError, setFormError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -91,129 +68,33 @@ export const PromotionsPage: React.FC = () => {
 
   const handleOpenCreate = () => {
     setEditingPromo(null);
-    setName('');
-    setCode('');
-    setDescription('');
-    setDiscountType('PERCENTAGE');
-    setDiscountValue(15);
-    setMinOrderAmount(20);
-    setUsageLimit(0);
-    setMaxUsesPerCustomer(0);
-    setFirstOrderOnly(false);
-    setStartDate(new Date().toISOString().split('T')[0]);
-    setEndDate('2026-12-31');
-    setStatus('ACTIVE');
-    setImageFile(null);
-    setImagePreviewUrl(null);
-    setRemoveImage(false);
-    setFormError('');
     setIsDrawerOpen(true);
   };
 
   const handleOpenEdit = (promo: Promotion) => {
     setEditingPromo(promo);
-    setName(promo.name);
-    setCode(promo.code);
-    setDescription(promo.description);
-    setDiscountType(promo.discountType);
-    setDiscountValue(promo.discountValue);
-    setMinOrderAmount(promo.minOrderAmount);
-    setUsageLimit(promo.usageLimit);
-    setMaxUsesPerCustomer(promo.maxUsesPerCustomer ?? 0);
-    setFirstOrderOnly(Boolean(promo.firstOrderOnly));
-    setStartDate(promo.startDate);
-    setEndDate(promo.endDate);
-    setStatus(promo.status);
-    setImageFile(null);
-    setImagePreviewUrl(promo.imageUrl ?? null);
-    setRemoveImage(false);
-    setFormError('');
     setIsDrawerOpen(true);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setFormError('');
-
-    if (startDate && endDate && new Date(endDate) < new Date(startDate)) {
-      setFormError(
-        'La fecha de vencimiento no puede ser anterior a la fecha de inicio.',
-      );
-      return;
+  // Mismo flujo de éxito que antes: actualizar la tabla, avisar y cerrar.
+  const handleSaved = (res: PromotionResponse, mode: 'created' | 'updated') => {
+    const synced = mapPromotionResponseToPromotion(res);
+    if (mode === 'updated') {
+      setPromotions((prev) => prev.map((p) => (p.id === synced.id ? synced : p)));
+      showToast({
+        type: 'info',
+        title: 'Promoción actualizada',
+        message: `Código: ${synced.code}`,
+      });
+    } else {
+      setPromotions((prev) => [synced, ...prev]);
+      showToast({
+        type: 'success',
+        title: 'Promoción creada exitosamente',
+        message: `Código: ${synced.code} (${synced.discountValue}${synced.discountType === 'PERCENTAGE' ? '%' : '$'})`,
+      });
     }
-    if (discountType === 'PERCENTAGE' && discountValue > 100) {
-      setFormError('El porcentaje de descuento no puede ser superior al 100%.');
-      return;
-    }
-    if (discountValue <= 0) {
-      setFormError('El valor del descuento debe ser mayor que 0.');
-      return;
-    }
-
-    const normalizedCode = code.toUpperCase().trim();
-    const normalizedDescription = description.trim() || name.trim();
-
-    try {
-      if (editingPromo) {
-        let res = await updatePromotionApi(editingPromo.id, {
-          name: name.trim() || null,
-          description: normalizedDescription,
-          discountValue,
-          minOrderAmount,
-          validFrom: startDate || undefined,
-          validUntil: endDate || undefined,
-          maxUses: usageLimit > 0 ? usageLimit : undefined,
-          maxUsesPerCustomer: maxUsesPerCustomer > 0 ? maxUsesPerCustomer : null,
-          firstOrderOnly,
-          active: status !== 'PAUSED' && status !== 'EXPIRED',
-        });
-        if (imageFile) {
-          res = await uploadPromotionImage(res.id, imageFile);
-        } else if (removeImage && editingPromo.hasImage) {
-          res = await deletePromotionImage(res.id);
-        }
-        const synced = mapPromotionResponseToPromotion(res);
-        setPromotions((prev) =>
-          prev.map((p) => (p.id === editingPromo.id ? synced : p)),
-        );
-        showToast({
-          type: 'info',
-          title: 'Promoción actualizada',
-          message: `Código: ${synced.code}`,
-        });
-      } else {
-        let res = await createPromotionApi({
-          code: normalizedCode,
-          name: name.trim() || null,
-          description: normalizedDescription,
-          discountType,
-          discountValue,
-          minOrderAmount,
-          validFrom: startDate || undefined,
-          validUntil: endDate || undefined,
-          maxUses: usageLimit > 0 ? usageLimit : undefined,
-          maxUsesPerCustomer: maxUsesPerCustomer > 0 ? maxUsesPerCustomer : null,
-          firstOrderOnly,
-        });
-        if (imageFile) {
-          res = await uploadPromotionImage(res.id, imageFile);
-        }
-        const synced = mapPromotionResponseToPromotion(res);
-        setPromotions((prev) => [synced, ...prev]);
-        showToast({
-          type: 'success',
-          title: 'Promoción creada exitosamente',
-          message: `Código: ${synced.code} (${synced.discountValue}${synced.discountType === 'PERCENTAGE' ? '%' : '$'})`,
-        });
-      }
-      setIsDrawerOpen(false);
-    } catch (err) {
-      setFormError(
-        err instanceof Error
-          ? err.message
-          : 'No se pudo guardar la promoción en el servidor.',
-      );
-    }
+    setIsDrawerOpen(false);
   };
 
   // Role Guard
@@ -420,262 +301,12 @@ export const PromotionsPage: React.FC = () => {
         )}
       </div>
 
-      {/* Drawer Crear / Editar Promoción per spec #37 */}
       {isDrawerOpen && (
-        <Modal
-          title={
-            editingPromo
-              ? `Editar promoción: ${editingPromo.code}`
-              : 'Nueva promoción comercial'
-          }
-          description="Define el descuento, la vigencia y las condiciones del cupón."
+        <PromotionFormModal
+          promotion={editingPromo}
           onClose={() => setIsDrawerOpen(false)}
-        >
-          <form
-            onSubmit={handleSubmit}
-            className="p-5 space-y-4 overflow-y-auto flex-1 text-xs"
-          >
-            {formError && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 font-semibold flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-                <span>{formError}</span>
-              </div>
-            )}
-
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Nombre de la campaña *
-              </label>
-              <input
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Ej: Descuento Bienvenida Clean"
-                className="w-full p-2 bg-[#F7F9FC] border border-slate-300 rounded-lg text-xs"
-              />
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Código del cupón (Mayúsculas) *
-              </label>
-              <input
-                type="text"
-                required
-                readOnly={!!editingPromo}
-                value={code}
-                onChange={(e) => setCode(e.target.value.toUpperCase())}
-                placeholder="Ej: BIENVENIDA2026"
-                className="w-full p-2 bg-[#F7F9FC] border border-slate-300 rounded-lg text-xs font-mono font-bold tracking-wider"
-              />
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Descripción
-              </label>
-              <textarea
-                rows={2}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Condiciones del descuento para el cliente..."
-                className="w-full p-2 bg-[#F7F9FC] border border-slate-300 rounded-lg text-xs"
-              />
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Imagen promocional (visible en inicio de la app)
-              </label>
-              <div className="rounded-xl border border-slate-200 bg-[#F7F9FC] p-3 space-y-2.5">
-                {imagePreviewUrl && (
-                  <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-white">
-                    <img
-                      src={imagePreviewUrl}
-                      alt="Vista previa de promoción"
-                      className="w-full h-32 object-cover"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setImageFile(null);
-                        setImagePreviewUrl(null);
-                        setRemoveImage(true);
-                      }}
-                      className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-lg bg-rose-600/90 hover:bg-rose-700 px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                      <span>Quitar foto</span>
-                    </button>
-                  </div>
-                )}
-                <label className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
-                  <ImagePlus className="w-4 h-4 text-primary" />
-                  <span>
-                    {imagePreviewUrl ? 'Cambiar imagen (JPG, PNG o WebP)' : 'Adjuntar foto (JPG, PNG o WebP)'}
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    className="sr-only"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0] ?? null;
-                      if (!file) return;
-                      setImageFile(file);
-                      setRemoveImage(false);
-                      setImagePreviewUrl(URL.createObjectURL(file));
-                    }}
-                  />
-                </label>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Tipo de descuento
-                </label>
-                <select
-                  value={discountType}
-                  disabled={!!editingPromo}
-                  onChange={(e) =>
-                    setDiscountType(e.target.value as DiscountType)
-                  }
-                  className="w-full p-2 bg-[#F7F9FC] border border-slate-300 rounded-lg text-xs"
-                >
-                  <option value="PERCENTAGE">Porcentaje (%)</option>
-                  <option value="FIXED">Monto Fijo ($)</option>
-                </select>
-              </div>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Valor {discountType === 'PERCENTAGE' ? '(%)' : '($)'} *
-                </label>
-                <input
-                  type="number"
-                  step="0.5"
-                  required
-                  value={discountValue}
-                  onChange={(e) =>
-                    setDiscountValue(parseFloat(e.target.value) || 0)
-                  }
-                  className="w-full p-2 bg-[#F7F9FC] border border-slate-300 rounded-lg text-xs font-mono"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-3">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Monto Mínimo ($)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={minOrderAmount}
-                  onChange={(e) =>
-                    setMinOrderAmount(parseFloat(e.target.value) || 0)
-                  }
-                  className="w-full p-2 bg-[#F7F9FC] border border-slate-300 rounded-lg text-xs font-mono"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Límite Global (0 = ∞)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={usageLimit}
-                  onChange={(e) => setUsageLimit(parseInt(e.target.value) || 0)}
-                  className="w-full p-2 bg-[#F7F9FC] border border-slate-300 rounded-lg text-xs font-mono"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Límite / Cliente (0 = ∞)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={maxUsesPerCustomer}
-                  onChange={(e) =>
-                    setMaxUsesPerCustomer(parseInt(e.target.value) || 0)
-                  }
-                  className="w-full p-2 bg-[#F7F9FC] border border-slate-300 rounded-lg text-xs font-mono"
-                />
-              </div>
-            </div>
-
-            <label className="flex items-center gap-2 text-xs text-slate-700">
-              <input
-                type="checkbox"
-                checked={firstOrderOnly}
-                onChange={(e) => setFirstOrderOnly(e.target.checked)}
-              />
-              Solo para primera orden del cliente
-            </label>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Fecha de Inicio
-                </label>
-                <input
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className="w-full p-2 bg-[#F7F9FC] border border-slate-300 rounded-lg text-xs font-mono"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Fecha de Fin
-                </label>
-                <input
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="w-full p-2 bg-[#F7F9FC] border border-slate-300 rounded-lg text-xs font-mono"
-                />
-              </div>
-            </div>
-
-            {editingPromo && (
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Estado
-                </label>
-                <select
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value as Promotion['status'])}
-                  className="w-full p-2 bg-[#F7F9FC] border border-slate-300 rounded-lg text-xs"
-                >
-                  <option value="ACTIVE">Activa</option>
-                  <option value="PAUSED">Pausada</option>
-                </select>
-              </div>
-            )}
-
-            <div className="pt-4 border-t border-slate-100 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setIsDrawerOpen(false)}
-                className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                className="px-5 py-2.5 bg-[#0F4C81] hover:bg-[#0A3660] text-white font-bold rounded-xl shadow-xs transition-colors cursor-pointer"
-              >
-                {editingPromo ? 'Guardar Cambios' : 'Guardar Promoción'}
-              </button>
-            </div>
-          </form>
-        </Modal>
+          onSaved={handleSaved}
+        />
       )}
     </div>
   );

@@ -365,8 +365,17 @@ export interface CatalogItem {
 
 export type DiscountType = 'PERCENTAGE' | 'FIXED';
 
+/** Encuadre de la imagen en cada formato de LaundryApp (zoom 1..4, centro visible 0..1). */
+export interface PromotionImageCrop {
+  zoom: number;
+  cx: number;
+  cy: number;
+}
+export type PromotionImageCrops = Partial<Record<'banner' | 'card' | 'detail', PromotionImageCrop>>;
+
 export interface Promotion {
   imageUrl?: string | null;
+  imageCrops?: PromotionImageCrops | null;
   hasImage?: boolean;
   id: string;
   name: string;

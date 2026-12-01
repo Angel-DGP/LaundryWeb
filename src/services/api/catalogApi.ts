@@ -1,6 +1,6 @@
 import { apiRequest, apiUrl, ApiError } from './apiConfig';
 import { session } from '../auth/session';
-import type { CatalogItem, DiscountType, Promotion, Reward } from '../../types';
+import type { CatalogItem, DiscountType, Promotion, PromotionImageCrops, Reward } from '../../types';
 import type { MembershipPlan } from '../../features/commercial/membershipPlans';
 
 function unwrapList<T>(
@@ -305,6 +305,7 @@ export interface CreatePromotionDto {
   maxUses?: number;
   maxUsesPerCustomer?: number | null;
   firstOrderOnly?: boolean;
+  imageCrops?: PromotionImageCrops | null;
 }
 
 export interface UpdatePromotionDto {
@@ -317,6 +318,7 @@ export interface UpdatePromotionDto {
   maxUses?: number;
   maxUsesPerCustomer?: number | null;
   firstOrderOnly?: boolean;
+  imageCrops?: PromotionImageCrops | null;
   active?: boolean;
 }
 
@@ -338,6 +340,7 @@ export interface PromotionResponse {
   usageCount?: number | null;
   imageUrl?: string | null;
   hasImage?: boolean;
+  imageCrops?: PromotionImageCrops | null;
   active?: boolean;
 }
 
@@ -648,6 +651,7 @@ export function mapPromotionResponseToPromotion(
     isPersonal: Boolean(raw.isPersonal),
     imageUrl: resolveMediaUrl(raw.imageUrl) ?? undefined,
     hasImage: Boolean(raw.hasImage || raw.imageUrl),
+    imageCrops: raw.imageCrops ?? null,
     applicableServices: ['Todos los servicios'],
     startDate,
     endDate,
