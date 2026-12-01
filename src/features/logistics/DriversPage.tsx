@@ -170,7 +170,10 @@ export const DriversPage: React.FC = () => {
             facilityId,
             vehicle: vehicleType,
             plate: vehiclePlate.toUpperCase(),
-            status,
+            // Solo Disponible o Desconectado, y solo si se cambió: el resto lo calcula el sistema.
+            ...(status !== editingDriver.status && (status === 'AVAILABLE' || status === 'OFFLINE')
+              ? { status }
+              : {}),
           });
         } catch (apiErr) {
           if (!(apiErr instanceof ApiError && apiErr.status === 0)) {
@@ -451,10 +454,10 @@ export const DriversPage: React.FC = () => {
                         {driver.status === 'AVAILABLE'
                           ? 'Disponible'
                           : driver.status === 'ON_SERVICE'
-                            ? 'En Servicio'
+                            ? 'En servicio'
                             : driver.status === 'BREAK'
-                              ? 'Pausa'
-                              : 'Offline'}
+                              ? 'En pausa'
+                              : 'Desconectado'}
                       </span>
                     </td>
 
@@ -633,10 +636,17 @@ export const DriversPage: React.FC = () => {
                   className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-sky-500"
                 >
                   <option value="AVAILABLE">Disponible</option>
-                  <option value="ON_SERVICE">En Servicio / En ruta</option>
-                  <option value="BREAK">Pausa</option>
-                  <option value="OFFLINE">Offline / Mantenimiento</option>
+                  <option value="OFFLINE">Desconectado</option>
+                  {/* Estados automáticos: se muestran si el chofer está en uno, pero no se eligen. */}
+                  {(status === 'ON_SERVICE' || status === 'BREAK') && (
+                    <option value={status} disabled>
+                      {status === 'ON_SERVICE' ? 'En servicio (automático)' : 'En pausa (automático)'}
+                    </option>
+                  )}
                 </select>
+                <p className="mt-1 text-xs text-slate-500">
+                  En servicio y En pausa los calcula el sistema según el recorrido y la conexión del chofer.
+                </p>
               </div>
             </div>
 

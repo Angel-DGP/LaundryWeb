@@ -80,7 +80,7 @@ export const mapSymbols = {
 export const driverStates = {
   AVAILABLE: { label: 'Disponible', color: '#10B981' },
   ON_SERVICE: { label: 'En servicio', color: '#0284C7' },
-  BREAK: { label: 'En descanso', color: '#F59E0B' },
+  BREAK: { label: 'En pausa (sin conexión)', color: '#F59E0B' },
   OFFLINE: { label: 'Desconectado', color: '#64748B' },
 };
 

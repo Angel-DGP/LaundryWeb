@@ -9,6 +9,7 @@ export function Modal({
   onClose,
   children,
   wide = false,
+  extraWide = false,
   narrow = false,
   variant = 'modal',
 }: {
@@ -17,6 +18,8 @@ export function Modal({
   onClose(): void;
   children: ReactNode;
   wide?: boolean;
+  /** Editores de dos columnas (p. ej. promociones con vista previa). */
+  extraWide?: boolean;
   /** Para formularios cortos (p. ej. registrar una incidencia). */
   narrow?: boolean;
   /** Presentación como modal centrado o drawer lateral deslizante. */
@@ -46,7 +49,9 @@ export function Modal({
       : narrow
         ? 'w-full sm:w-[min(100vw,28rem)]'
         : 'w-full sm:w-[min(100vw,36rem)]'
-    : wide
+    : extraWide
+      ? 'max-w-[70rem]'
+      : wide
       ? 'max-w-5xl'
       : narrow
         ? 'max-w-md'
@@ -59,7 +64,9 @@ export function Modal({
       aria-describedby={description ? descriptionId : undefined}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        // Con un diálogo abierto dentro de otro, Escape solo cierra el de arriba: React propaga
+        // el evento por el árbol de componentes hasta el diálogo que lo contiene.
+        if (event.target === ref.current) onClose();
       }}
       onClick={(event) => {
         if (event.target === ref.current) onClose();
