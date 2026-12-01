@@ -6,6 +6,8 @@ import {
   getPromotions,
   createPromotion as createPromotionApi,
   updatePromotion as updatePromotionApi,
+  uploadPromotionImage,
+  deletePromotionImage,
   mapPromotionResponseToPromotion,
 } from '../../services/api/catalogApi';
 import { PageHeader } from '../../components/common/PageHeader';
@@ -22,6 +24,8 @@ import {
   CheckCircle2,
   Edit2,
   Lock,
+  ImagePlus,
+  Trash2,
 } from 'lucide-react';
 
 export const PromotionsPage: React.FC = () => {
@@ -46,6 +50,9 @@ export const PromotionsPage: React.FC = () => {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [status, setStatus] = useState<Promotion['status']>('ACTIVE');
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
+  const [removeImage, setRemoveImage] = useState(false);
   const [formError, setFormError] = useState('');
 
   useEffect(() => {
@@ -96,6 +103,9 @@ export const PromotionsPage: React.FC = () => {
     setStartDate(new Date().toISOString().split('T')[0]);
     setEndDate('2026-12-31');
     setStatus('ACTIVE');
+    setImageFile(null);
+    setImagePreviewUrl(null);
+    setRemoveImage(false);
     setFormError('');
     setIsDrawerOpen(true);
   };
@@ -114,6 +124,9 @@ export const PromotionsPage: React.FC = () => {
     setStartDate(promo.startDate);
     setEndDate(promo.endDate);
     setStatus(promo.status);
+    setImageFile(null);
+    setImagePreviewUrl(promo.imageUrl ?? null);
+    setRemoveImage(false);
     setFormError('');
     setIsDrawerOpen(true);
   };
@@ -142,7 +155,7 @@ export const PromotionsPage: React.FC = () => {
 
     try {
       if (editingPromo) {
-        const res = await updatePromotionApi(editingPromo.id, {
+        let res = await updatePromotionApi(editingPromo.id, {
           name: name.trim() || null,
           description: normalizedDescription,
           discountValue,
@@ -154,6 +167,11 @@ export const PromotionsPage: React.FC = () => {
           firstOrderOnly,
           active: status !== 'PAUSED' && status !== 'EXPIRED',
         });
+        if (imageFile) {
+          res = await uploadPromotionImage(res.id, imageFile);
+        } else if (removeImage && editingPromo.hasImage) {
+          res = await deletePromotionImage(res.id);
+        }
         const synced = mapPromotionResponseToPromotion(res);
         setPromotions((prev) =>
           prev.map((p) => (p.id === editingPromo.id ? synced : p)),
@@ -164,7 +182,7 @@ export const PromotionsPage: React.FC = () => {
           message: `Código: ${synced.code}`,
         });
       } else {
-        const res = await createPromotionApi({
+        let res = await createPromotionApi({
           code: normalizedCode,
           name: name.trim() || null,
           description: normalizedDescription,
@@ -177,6 +195,9 @@ export const PromotionsPage: React.FC = () => {
           maxUsesPerCustomer: maxUsesPerCustomer > 0 ? maxUsesPerCustomer : null,
           firstOrderOnly,
         });
+        if (imageFile) {
+          res = await uploadPromotionImage(res.id, imageFile);
+        }
         const synced = mapPromotionResponseToPromotion(res);
         setPromotions((prev) => [synced, ...prev]);
         showToast({
@@ -305,12 +326,23 @@ export const PromotionsPage: React.FC = () => {
                       className="hover:bg-slate-50/70 transition-colors"
                     >
                       <td className="py-3.5 px-4">
-                        <span className="font-bold text-slate-900 block">
-                          {promo.name}
-                        </span>
-                        <span className="text-[11px] text-slate-500 line-clamp-1">
-                          {promo.description}
-                        </span>
+                        <div className="flex items-center gap-3">
+                          {promo.imageUrl ? (
+                            <img
+                              src={promo.imageUrl}
+                              alt={`Banner ${promo.code}`}
+                              className="w-16 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
+                            />
+                          ) : null}
+                          <div className="min-w-0">
+                            <span className="font-bold text-slate-900 block">
+                              {promo.name}
+                            </span>
+                            <span className="text-[11px] text-slate-500 line-clamp-1">
+                              {promo.description}
+                            </span>
+                          </div>
+                        </div>
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap">
                         <span className="inline-flex items-center gap-1.5 font-mono font-bold text-xs bg-sky-50 text-sky-800 px-2.5 py-1 rounded-lg border border-sky-200 border-dashed shadow-2xs">
@@ -450,6 +482,53 @@ export const PromotionsPage: React.FC = () => {
                 placeholder="Condiciones del descuento para el cliente..."
                 className="w-full p-2 bg-[#F7F9FC] border border-slate-300 rounded-lg text-xs"
               />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">
+                Imagen promocional (visible en inicio de la app)
+              </label>
+              <div className="rounded-xl border border-slate-200 bg-[#F7F9FC] p-3 space-y-2.5">
+                {imagePreviewUrl && (
+                  <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-white">
+                    <img
+                      src={imagePreviewUrl}
+                      alt="Vista previa de promoción"
+                      className="w-full h-32 object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setImageFile(null);
+                        setImagePreviewUrl(null);
+                        setRemoveImage(true);
+                      }}
+                      className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-lg bg-rose-600/90 hover:bg-rose-700 px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>Quitar foto</span>
+                    </button>
+                  </div>
+                )}
+                <label className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer">
+                  <ImagePlus className="w-4 h-4 text-primary" />
+                  <span>
+                    {imagePreviewUrl ? 'Cambiar imagen (JPG, PNG o WebP)' : 'Adjuntar foto (JPG, PNG o WebP)'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] ?? null;
+                      if (!file) return;
+                      setImageFile(file);
+                      setRemoveImage(false);
+                      setImagePreviewUrl(URL.createObjectURL(file));
+                    }}
+                  />
+                </label>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">

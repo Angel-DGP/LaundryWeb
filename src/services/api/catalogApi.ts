@@ -1,4 +1,4 @@
-import { apiRequest } from './apiConfig';
+import { apiRequest, apiUrl, ApiError } from './apiConfig';
 import { session } from '../auth/session';
 import type { CatalogItem, DiscountType, Promotion, Reward } from '../../types';
 import type { MembershipPlan } from '../../features/commercial/membershipPlans';
@@ -336,7 +336,16 @@ export interface PromotionResponse {
   isPersonal?: boolean;
   usedCount?: number | null;
   usageCount?: number | null;
+  imageUrl?: string | null;
+  hasImage?: boolean;
   active?: boolean;
+}
+
+export function resolveMediaUrl(path?: string | null): string | null {
+  if (!path) return null;
+  if (/^https?:\/\//i.test(path)) return path;
+  const origin = apiUrl.replace(/\/api\/v1\/?$/i, '').replace(/\/+$/, '');
+  return `${origin}${path.startsWith('/') ? path : `/${path}`}`;
 }
 
 export async function getPromotions(): Promise<PromotionResponse[]> {
@@ -368,6 +377,37 @@ export async function updatePromotion(
     method: 'PATCH',
     token: session.getToken(),
     body: JSON.stringify(data),
+  });
+}
+
+export async function uploadPromotionImage(
+  id: string,
+  file: File,
+): Promise<PromotionResponse> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const token = session.getToken();
+  const res = await fetch(`${apiUrl}/catalog/promotions/${id}/image`, {
+    method: 'PUT',
+    headers: token ? { authorization: `Bearer ${token}` } : undefined,
+    body: formData,
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    const message = Array.isArray(body?.message)
+      ? body.message.join(' ')
+      : (body?.message ?? 'No se pudo subir la imagen de la promoción.');
+    throw new ApiError(message, res.status);
+  }
+  return body as PromotionResponse;
+}
+
+export async function deletePromotionImage(
+  id: string,
+): Promise<PromotionResponse> {
+  return apiRequest<PromotionResponse>(`/catalog/promotions/${id}/image`, {
+    method: 'DELETE',
+    token: session.getToken(),
   });
 }
 
@@ -599,6 +639,8 @@ export function mapPromotionResponseToPromotion(
     maxUsesPerCustomer: raw.maxUsesPerCustomer ?? null,
     firstOrderOnly: Boolean(raw.firstOrderOnly),
     isPersonal: Boolean(raw.isPersonal),
+    imageUrl: resolveMediaUrl(raw.imageUrl) ?? undefined,
+    hasImage: Boolean(raw.hasImage || raw.imageUrl),
     applicableServices: ['Todos los servicios'],
     startDate,
     endDate,
