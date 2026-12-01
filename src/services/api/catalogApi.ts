@@ -616,7 +616,14 @@ export function mapPromotionResponseToPromotion(
 ): Promotion {
   const startDate = raw.validFrom ? raw.validFrom.slice(0, 10) : '';
   const endDate = raw.validUntil ? raw.validUntil.slice(0, 10) : '';
-  const nowIso = new Date().toISOString().slice(0, 10);
+  // Las fechas de vigencia son días del calendario de la sede (Ecuador): se comparan con el día
+  // local, no con el de UTC, para no marcarla vencida desde las 19:00 de su último día.
+  const nowIso = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Guayaquil',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
   let status: Promotion['status'] = 'ACTIVE';
   if (raw.active === false) {
     status = 'PAUSED';
