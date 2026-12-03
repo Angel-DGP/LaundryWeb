@@ -144,8 +144,9 @@ const KycReview: React.FC = () => {
   const [selectedId, setSelectedId] = useState('');
   const [detail, setDetail] = useState<KycDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  // URL temporal de cada imagen, o su estado si no se puede mostrar.
   const [images, setImages] = useState<
-    Partial<Record<KycDocumentType, string | 'error'>>
+    Partial<Record<KycDocumentType, string | 'error' | 'purged'>>
   >({});
   const [enlarged, setEnlarged] = useState<KycDocumentType | null>(null);
   const [checks, setChecks] = useState(NO_CHECKS);
@@ -197,6 +198,11 @@ const KycReview: React.FC = () => {
         setDetail(data);
         await Promise.all(
           data.documents.map(async (doc) => {
+            // Eliminada por retención: no hay nada que pedir al servidor.
+            if (doc.purgedAt) {
+              setImages((prev) => ({ ...prev, [doc.type]: 'purged' }));
+              return;
+            }
             try {
               const url = await fetchKycDocumentUrl(selectedId, doc.type);
               if (cancelled) return URL.revokeObjectURL(url);
@@ -542,9 +548,13 @@ const KycReview: React.FC = () => {
 
                     {/* Galería de Documentos en 3 columnas amplias */}
                     <div>
-                      <h5 className="font-bold text-xs text-slate-800 uppercase tracking-wider mb-3">
+                      <h5 className="font-bold text-xs text-slate-800 uppercase tracking-wider mb-1">
                         Documentos Cargados
                       </h5>
+                      <p className="text-[11px] text-slate-500 mb-3">
+                        Las imágenes se guardan cifradas y se eliminan {detail.retentionDays} días
+                        después de la revisión.
+                      </p>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         {DOCUMENTS.map((doc) => {
                           const src = images[doc.type];
@@ -560,7 +570,7 @@ const KycReview: React.FC = () => {
                                 </div>
                               </div>
                               <div className="p-3 flex items-center justify-center min-h-[220px] max-h-[260px] bg-slate-100/50 flex-1">
-                                {src && src !== 'error' ? (
+                                {src && src !== 'error' && src !== 'purged' ? (
                                   <button
                                     type="button"
                                     onClick={() => setEnlarged(doc.type)}
@@ -579,6 +589,11 @@ const KycReview: React.FC = () => {
                                 ) : src === 'error' ? (
                                   <p role="alert" className="text-xs text-rose-700">
                                     No se pudo cargar la imagen.
+                                  </p>
+                                ) : src === 'purged' ? (
+                                  <p className="text-xs text-slate-600 text-center px-2">
+                                    Imagen eliminada por la política de retención de{' '}
+                                    {detail.retentionDays} días.
                                   </p>
                                 ) : (
                                   <IconPlaceholder
@@ -700,7 +715,7 @@ const KycReview: React.FC = () => {
       </AnimatePresence>
 
       {/* Modal de ampliación individual de imagen */}
-      {enlarged && images[enlarged] && images[enlarged] !== 'error' && (
+      {enlarged && images[enlarged] && images[enlarged] !== 'error' && images[enlarged] !== 'purged' && (
         <div
           role="dialog"
           aria-modal="true"
