@@ -11,7 +11,7 @@ const request = (id, name, status, extra = {}) => ({
   id,
   kycStatus: status,
   kycDocumentType: 'CEDULA',
-  kycDocumentNumber: '0912345675',
+  kycDocumentNumber: '******5675',
   kycSubmissions: 1,
   kycRejectionReason: null,
   kycReviewedAt: null,
@@ -30,10 +30,11 @@ const DOCUMENTS = ['SELFIE', 'ID_FRONT', 'ID_BACK'].map((type) => ({
   mimeType: 'image/png',
   sizeBytes: PIXEL_PNG.length,
   createdAt: '2026-11-10T14:00:00.000Z',
+  purgedAt: null,
 }));
 
 // API de KYC con estado en memoria: aprobar o rechazar mueve la solicitud de lista.
-async function mockKycApi(page, { failList = false } = {}) {
+async function mockKycApi(page, { failList = false, purged = [] } = {}) {
   const state = {
     PENDING: [request('c-ana', 'Ana Pérez', 'PENDING'), request('c-luis', 'Luis Mora', 'PENDING')],
     APPROVED: [request('c-eva', 'Eva Soto', 'APPROVED')],
@@ -73,7 +74,12 @@ async function mockKycApi(page, { failList = false } = {}) {
     const one = path.match(/^\/kyc\/([^/]+)$/);
     if (one) {
       const item = Object.values(state).flat().find((r) => r.id === one[1]);
-      return item ? json(200, { ...item, documents: DOCUMENTS }) : json(404, { message: 'Verificación no encontrada.' });
+      const documents = DOCUMENTS.map((d) =>
+        purged.includes(d.type) ? { ...d, purgedAt: '2026-11-30T10:00:00.000Z' } : d,
+      );
+      return item
+        ? json(200, { ...item, kycDocumentNumber: '0912345675', retentionDays: 90, documents })
+        : json(404, { message: 'Verificación no encontrada.' });
     }
     return json(404, { message: 'No encontrado.' });
   });
@@ -108,6 +114,19 @@ test('el administrador ve la cola, las tres imágenes y los datos declarados', a
   await expect(page.getByText(/3\.5 min|Liveness OK/)).toHaveCount(0);
 });
 
+test('una imagen eliminada por retención se informa y no se pide al servidor', async ({ page }) => {
+  const calls = await mockKycApi(page, { purged: ['SELFIE'] });
+  await page.goto('/customers/kyc', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('tab', { name: /Aprobadas/ }).click();
+  await openReview(page, 'Eva Soto');
+  const dialog = page.getByRole('dialog', { name: 'Revisión de Solicitud KYC' });
+  await expect(dialog.getByText('Imagen eliminada por la política de retención de 90 días.')).toBeVisible();
+  await expect(dialog.getByAltText('Cédula, lado frontal')).toBeVisible();
+  await expect(dialog.getByAltText('Selfie de verificación facial')).toHaveCount(0);
+  await expect(dialog.getByText(/se eliminan 90 días después de la revisión/)).toBeVisible();
+  expect(calls.documents).toEqual(expect.not.arrayContaining(['c-eva:SELFIE']));
+});
+
 test('el buscador de la cola filtra por nombre, correo y cédula', async ({ page }) => {
   await mockKycApi(page);
   await page.goto('/customers/kyc', { waitUntil: 'domcontentloaded' });
@@ -120,8 +139,9 @@ test('el buscador de la cola filtra por nombre, correo y cédula', async ({ page
   await search.fill('ana@correo');
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('Ana Pérez');
-  await search.fill('0912345675');
+  await search.fill('5675');
   await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText('******5675');
   await search.fill('nadie');
   await expect(page.getByText('No se encontraron resultados con ese criterio de búsqueda.')).toBeVisible();
 });

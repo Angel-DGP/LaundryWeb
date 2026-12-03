@@ -9,6 +9,7 @@ export interface KycRequest {
   id: string;
   kycStatus: KycStatus;
   kycDocumentType: string | null;
+  // En la cola llega enmascarada (******5675); completa solo en la ficha.
   kycDocumentNumber: string | null;
   kycSubmissions: number;
   kycRejectionReason: string | null;
@@ -18,11 +19,15 @@ export interface KycRequest {
 }
 
 export interface KycDetail extends KycRequest {
+  // Días que el servidor conserva las imágenes tras la revisión.
+  retentionDays: number;
   documents: {
     type: KycDocumentType;
     mimeType: string;
     sizeBytes: number;
     createdAt: string;
+    // Fecha en que la imagen se eliminó por la política de retención.
+    purgedAt: string | null;
   }[];
 }
 
