@@ -4,13 +4,17 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle,
   ArrowRight,
+  Calculator,
   CheckCircle2,
   Clock,
   Lock,
+  MessageSquare,
   RefreshCw,
   Search,
   ShieldAlert,
 } from 'lucide-react';
+import { IncidentPhotosSection } from './IncidentPhotosSection';
+import { IncidentAdjustmentPanel } from './IncidentAdjustmentPanel';
 import { Modal } from '../../shared/ui/Modal';
 import { useApp } from '../../context/AppContext';
 import { PageHeader } from '../../components/common/PageHeader';
@@ -150,6 +154,7 @@ export const IncidentsPage: React.FC = () => {
   const [selectedId, setSelectedId] = useState<string | null>(routeId ?? null);
   const [resolution, setResolution] = useState('');
   const [isResolving, setIsResolving] = useState(false);
+  const [isAdjusting, setIsAdjusting] = useState(false);
   const [busy, setBusy] = useState(false);
 
   // Soporte de ?pedido= (Fase 3)
@@ -200,6 +205,7 @@ export const IncidentsPage: React.FC = () => {
   const close = () => {
     setSelectedId(null);
     setIsResolving(false);
+    setIsAdjusting(false);
     setResolution('');
     if (routeId) navigate('/operations/incidents', { replace: true });
   };
@@ -498,8 +504,46 @@ export const IncidentsPage: React.FC = () => {
 
             {(selected.evidenceRefs?.length ?? 0) > 0 && (
               <p className="text-slate-600">
-                Evidencias registradas: {selected.evidenceRefs!.length}
+                Referencias externas registradas: {selected.evidenceRefs!.length}
               </p>
+            )}
+
+            <IncidentPhotosSection
+              incident={selected}
+              canUpload={selected.status !== 'CLOSED'}
+              onPhotoUploaded={(updated) => upsertIncident(updated)}
+            />
+
+            {(selected.adjustments?.length ?? 0) > 0 && (
+              <section className="space-y-2">
+                <h4 className="font-semibold text-slate-900">
+                  Modificaciones y descuentos aplicados
+                </h4>
+                <div className="space-y-2">
+                  {selected.adjustments!.map((adj) => (
+                    <div
+                      key={adj.id}
+                      className="flex items-center justify-between rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-xs text-sky-950"
+                    >
+                      <span>{adj.customerMessage}</span>
+                      <strong className="font-mono">
+                        -${Math.abs(Number(adj.amountDifference) || 0).toFixed(2)}
+                      </strong>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {isAdjusting && (
+              <IncidentAdjustmentPanel
+                incident={selected}
+                onCancel={() => setIsAdjusting(false)}
+                onApplied={(updated) => {
+                  upsertIncident(updated);
+                  setIsAdjusting(false);
+                }}
+              />
             )}
 
             {selected.resolution && (
@@ -564,14 +608,34 @@ export const IncidentsPage: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/80 bg-slate-50/70 p-4">
-            <button
-              type="button"
-              onClick={() => navigate(`/operations/orders/${selected.orderId}`)}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700 hover:underline"
-            >
-              Abrir solicitud {refOf(selected.orderId).trackingNumber}
-              <ArrowRight className="h-3.5 w-3.5" />
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => navigate(`/operations/orders/${selected.orderId}`)}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700 hover:underline"
+              >
+                Abrir solicitud {refOf(selected.orderId).trackingNumber}
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate(`/operations/orders/${selected.orderId}?tab=chat`)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-800 hover:bg-sky-100"
+              >
+                <MessageSquare className="h-3.5 w-3.5" />
+                Chatear con el cliente
+              </button>
+              {selected.status !== 'CLOSED' && !isAdjusting && (
+                <button
+                  type="button"
+                  onClick={() => setIsAdjusting(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100"
+                >
+                  <Calculator className="h-3.5 w-3.5" />
+                  Modificar pedido / Descontar
+                </button>
+              )}
+            </div>
             {!resolvesFromOrderDetail(selected) || !isIncidentActive(selected) ? (
               <div className="flex flex-wrap items-center gap-2">
                 {nextIncidentStatuses(selected.status).includes('IN_REVIEW') && (

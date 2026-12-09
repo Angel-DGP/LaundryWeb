@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { apiRequest } from './apiConfig';
+import { ApiError, apiRequest, apiUrl, renewToken } from './apiConfig';
 import { session } from '../auth/session';
-import { getOrder } from './ordersApi';
+import { getOrder, type BackendOrderDetail } from './ordersApi';
 
 // Incidencias del servidor (/incidents). El servidor es la única fuente de verdad: crear,
 // pasar a revisión, resolver y cerrar se hace aquí. Al resolver una incidencia que retuvo la
@@ -9,6 +9,23 @@ import { getOrder } from './ordersApi';
 
 export type ServerIncidentStatus = 'OPEN' | 'IN_REVIEW' | 'RESOLVED' | 'CLOSED';
 export type ServerIncidentSeverity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+
+export interface ServerIncidentPhoto {
+  id: string;
+  incidentId?: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
+export interface ServerIncidentAdjustment {
+  id: string;
+  type: string;
+  customerMessage: string;
+  amountDifference: string | number;
+  status: string;
+  createdAt: string;
+}
 
 export interface ServerIncident {
   id: string;
@@ -21,9 +38,26 @@ export interface ServerIncident {
   resolution?: string | null;
   previousStatus?: string | null;
   evidenceRefs?: string[];
+  photos?: ServerIncidentPhoto[];
+  adjustments?: ServerIncidentAdjustment[];
   createdById?: string | null;
   createdAt: string;
   resolvedAt?: string | null;
+}
+
+export interface ApplyIncidentAdjustmentPayload {
+  expectedVersion: number;
+  discountAmount?: number;
+  itemChanges?: { orderItemId: string; newQuantity: number }[];
+  removeExtraIds?: string[];
+  internalReason: string;
+  customerMessage: string;
+}
+
+export interface ApplyIncidentAdjustmentResponse {
+  incident: ServerIncident;
+  order: BackendOrderDetail;
+  refundAmount: string;
 }
 
 /** Datos de la solicitud que el listado de incidencias no trae. */
@@ -64,6 +98,76 @@ export const setIncidentStatus = (
     status,
     ...(resolution ? { resolution } : {}),
   });
+
+export async function uploadIncidentPhoto(
+  incidentId: string,
+  file: File,
+): Promise<ServerIncidentPhoto> {
+  const send = (token: string | null) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return fetch(`${apiUrl}/incidents/${incidentId}/photos`, {
+      method: 'POST',
+      headers: token ? { authorization: `Bearer ${token}` } : undefined,
+      body: formData,
+    });
+  };
+  let response: Response;
+  try {
+    const token = session.getToken();
+    response = await send(token);
+    if (response.status === 401 && token) {
+      const renewed = await renewToken();
+      if (renewed) response = await send(renewed);
+    }
+  } catch {
+    throw new ApiError('No se pudo conectar con el servidor.', 0);
+  }
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    const message = Array.isArray(body?.message)
+      ? body.message.join(' ')
+      : (body?.message ?? 'No se pudo subir la foto de la incidencia.');
+    throw new ApiError(message, response.status);
+  }
+  return body as ServerIncidentPhoto;
+}
+
+export async function fetchIncidentPhotoUrl(
+  incidentId: string,
+  photoId: string,
+): Promise<string> {
+  const send = (token: string | null) =>
+    fetch(`${apiUrl}/incidents/${incidentId}/photos/${photoId}`, {
+      headers: token ? { authorization: `Bearer ${token}` } : undefined,
+      cache: 'no-store',
+    });
+  let response: Response;
+  try {
+    const token = session.getToken();
+    response = await send(token);
+    if (response.status === 401 && token) {
+      const renewed = await renewToken();
+      if (renewed) response = await send(renewed);
+    }
+  } catch {
+    throw new ApiError('No se pudo conectar con el servidor.', 0);
+  }
+  if (!response.ok) {
+    throw new ApiError('No se pudo cargar la foto.', response.status);
+  }
+  return URL.createObjectURL(await response.blob());
+}
+
+export const applyIncidentAdjustment = (
+  incidentId: string,
+  payload: ApplyIncidentAdjustmentPayload,
+) =>
+  request<ApplyIncidentAdjustmentResponse>(
+    `/incidents/${incidentId}/apply-adjustment`,
+    'POST',
+    payload,
+  );
 
 // ---- Reglas de presentación
 
