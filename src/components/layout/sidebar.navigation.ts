@@ -39,6 +39,7 @@ export const SIDEBAR_MODULES: readonly SidebarModule[] = [
       { label: 'Despacho', path: '/operations/dispatch', badge: 'dispatch' },
       { label: 'Planta de lavado', path: '/operations/plant' },
       { label: 'Entregas', path: '/operations/deliveries' },
+      { label: 'Transferencias', path: '/operations/transfers' },
       {
         label: 'Incidencias',
         path: '/operations/incidents',

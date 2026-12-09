@@ -34,6 +34,10 @@ const pageLoaders: Record<string, () => Promise<{ default: ComponentType }>> = {
     import('../../features/deliveries/DeliveriesPage').then((module) => ({
       default: module.DeliveriesPage,
     })),
+  '/operations/transfers': () =>
+    import('../../features/payments/TransferVerificationPage').then((module) => ({
+      default: module.TransferVerificationPage,
+    })),
   '/operations/incidents': () =>
     import('../../features/incidents/IncidentsPage').then((module) => ({
       default: module.IncidentsPage,
@@ -91,6 +95,7 @@ export const HandoffsPage = lazy(pageLoaders['/operations/handoffs']);
 export const DispatchPage = lazy(pageLoaders['/operations/dispatch']);
 export const PlantPage = lazy(pageLoaders['/operations/plant']);
 export const DeliveriesPage = lazy(pageLoaders['/operations/deliveries']);
+export const TransferVerificationPage = lazy(pageLoaders['/operations/transfers']);
 export const IncidentsPage = lazy(pageLoaders['/operations/incidents']);
 export const CustomersPage = lazy(pageLoaders['/customers']);
 export const KycPage = lazy(pageLoaders['/customers/kyc']);
