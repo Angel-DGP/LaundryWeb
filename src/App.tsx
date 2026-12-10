@@ -12,6 +12,7 @@ import {
   DispatchPage,
   PlantPage,
   DeliveriesPage,
+  TransferVerificationPage,
   IncidentsPage,
   CustomersPage,
   KycPage,
@@ -73,6 +74,7 @@ export default function App() {
             <Route path="operations/dispatch" element={<DispatchPage />} />
             <Route path="operations/plant" element={<PlantPage />} />
             <Route path="operations/deliveries" element={<DeliveriesPage />} />
+            <Route path="operations/transfers" element={<TransferVerificationPage />} />
             <Route path="operations/incidents" element={<IncidentsPage />} />
             <Route
               path="operations/incidents/:id"

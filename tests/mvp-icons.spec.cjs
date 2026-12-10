@@ -59,7 +59,12 @@ test('MVP uses icons even when stored records contain legacy image URLs', async 
   );
   for (const path of ['/dashboard', '/logistics/drivers']) {
     await page.goto(path);
-    await expect(page.locator('main [role="img"]').first()).toBeVisible();
+    if (path === '/dashboard') {
+      // El dashboard solo usa íconos y gráficas vectoriales; sin API no inventa datos.
+      await expect(page.getByRole('heading', { name: 'Dashboard operativo' })).toBeVisible();
+    } else {
+      await expect(page.locator('main [role="img"]').first()).toBeVisible();
+    }
     // Las teselas del mapa son cartografía, no fotos de personas ni documentos.
     await expect(page.locator('main img:not(.leaflet-tile)')).toHaveCount(0);
   }

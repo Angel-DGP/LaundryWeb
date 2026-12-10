@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ImagePlus, X } from 'lucide-react';
 import { Modal } from '../../../shared/ui/Modal';
 import { btnDanger, btnSecondary, field } from '../../../shared/ui/controls';
 import type { Order } from '../../../types';
@@ -6,7 +7,9 @@ import { useApp } from '../../../context/AppContext';
 import {
   createIncident,
   INCIDENT_SEVERITY_LABEL,
+  uploadIncidentPhoto,
   upsertIncident,
+  type ServerIncidentPhoto,
   type ServerIncidentSeverity,
 } from '../../../services/api/incidentsApi';
 
@@ -56,6 +59,7 @@ export const IncidentModal: React.FC<IncidentModalProps> = ({
   const [severity, setSeverity] = useState<ServerIncidentSeverity>('MEDIUM');
   const [description, setDescription] = useState('');
   const [holdOrder, setHoldOrder] = useState(allowHold && defaultHold);
+  const [files, setFiles] = useState<File[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -76,7 +80,14 @@ export const IncidentModal: React.FC<IncidentModalProps> = ({
         description: description.trim(),
         holdOrder: willHold,
       });
-      upsertIncident(created);
+      const uploadedPhotos: ServerIncidentPhoto[] = [];
+      for (const photoFile of files) {
+        uploadedPhotos.push(await uploadIncidentPhoto(created.id, photoFile));
+      }
+      upsertIncident({
+        ...created,
+        photos: [...(created.photos ?? []), ...uploadedPhotos],
+      });
       showToast({
         type: 'success',
         title: 'Incidencia registrada',
@@ -85,6 +96,7 @@ export const IncidentModal: React.FC<IncidentModalProps> = ({
           : `Se abrió una incidencia en la solicitud ${label}.`,
       });
       setDescription('');
+      setFiles([]);
       onSuccess?.();
       onClose();
     } catch (err) {
@@ -145,6 +157,49 @@ export const IncidentModal: React.FC<IncidentModalProps> = ({
               className={field}
             />
           </label>
+
+          <div className="space-y-2">
+            <label className="block font-medium text-slate-700">
+              Fotos de la incidencia (opcional, máx. 10)
+              <span className="mt-1.5 flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                <ImagePlus className="h-4 w-4 text-sky-700" />
+                Adjuntar imágenes (JPEG, PNG o WebP)
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => {
+                    const selected = Array.from(e.target.files ?? []);
+                    if (selected.length) {
+                      setFiles((prev) => [...prev, ...selected].slice(0, 10));
+                    }
+                    e.target.value = '';
+                  }}
+                />
+              </span>
+            </label>
+            {files.length > 0 && (
+              <ul className="space-y-1">
+                {files.map((f, idx) => (
+                  <li
+                    key={`${f.name}-${idx}`}
+                    className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                  >
+                    <span className="truncate text-slate-700">{f.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => setFiles((prev) => prev.filter((_, i) => i !== idx))}
+                      className="text-slate-400 hover:text-rose-600"
+                      aria-label={`Quitar ${f.name}`}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
 
           {allowHold ? (
             <label className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-950">

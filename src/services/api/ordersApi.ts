@@ -132,6 +132,16 @@ export interface BackendOrderDetail {
   extras?: BackendOrderExtra[];
   legs?: BackendOrderLeg[];
   events?: BackendOrderEvent[];
+  amountPaid?: number | string;
+  amountDue?: number | string;
+  transferProofs?: {
+    id: string;
+    amount: number | string;
+    referenceNumber?: string | null;
+    status: 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
+    rejectionReason?: string | null;
+    createdAt: string;
+  }[];
 }
 
 export interface AssignDriverPayload {

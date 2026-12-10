@@ -462,6 +462,23 @@ export const OrderDetailPage: React.FC = () => {
       {/* 2. Global Progress Stepper */}
       <GlobalProgressStepper order={order} />
 
+      {serverOrder?.transferProofs?.some((p) => p.status === 'PENDING_REVIEW') && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950"
+        >
+          <span className="font-semibold">
+            El cliente subió un comprobante de transferencia pendiente de verificación.
+          </span>
+          <Link
+            to="/operations/transfers"
+            className="rounded-lg bg-amber-700 px-3 py-1.5 font-semibold text-white hover:bg-amber-800"
+          >
+            Verificar comprobante
+          </Link>
+        </div>
+      )}
+
       {/* 3. Secciones de la solicitud (pestañas accesibles y fijas al desplazar) */}
       {/* Se fija bajo la barra superior (h-24, también fija): con top-0 quedaban encima de ella.
           `data-sticky-tabs` amplía el margen de desplazamiento en index.css para que el foco del
