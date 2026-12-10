@@ -30,8 +30,8 @@ export const SettingsPage: React.FC = () => {
   return (
     <div className="space-y-8">
       <PageHeader
-        title="Configuración Global del Sistema"
-        subtitle="Política de negocio y agenda de franjas. Todo se publica en el servidor; no hay guardado solo en el navegador."
+        title="Configuración"
+        subtitle="Administra las políticas globales del sistema."
       />
 
       <PolicyPanel />

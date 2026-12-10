@@ -1,324 +1,366 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { History, Info, Settings2 } from 'lucide-react';
-import { useApp } from '../../context/AppContext';
-import { TablePagination, usePagination } from '../../shared/ui/TablePagination';
+import { useState } from 'react';
 import {
-  formFromPolicy,
-  getActivePolicy,
-  getPolicyHistory,
-  inputFromForm,
-  publishPolicy,
-  REQUIRED_FOR_ORDERS,
-  validatePolicyForm,
-  type FlagField,
-  type NumberField,
-  type Policy,
-  type PolicyForm,
-} from '../../services/api/policyApi';
+  CalendarClock,
+  Check,
+  Globe,
+  History,
+  Receipt,
+  ShieldCheck,
+  Truck,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react';
+import {
+  btnPrimary,
+  btnSecondary,
+  field,
+  focusRing,
+} from '../../shared/ui/controls';
+import { REQUIRED_FOR_ORDERS } from '../../services/api/policyApi';
+import {
+  ALL_FIELDS,
+  CATEGORIES,
+  fieldCategory,
+  policyDate,
+  type CategoryId,
+  type Parameter,
+  type SettingsCategory,
+} from './policy/settingsModel';
+import { usePolicyDraft } from './policy/usePolicyDraft';
+import { useSettingsExitGuard } from './policy/useSettingsExitGuard';
+import { PolicyCategoryFields, updateDraft } from './policy/PolicyFields';
+import {
+  PolicyHistory,
+  SettingsError,
+  SettingsSkeleton,
+} from './policy/PolicyHistory';
+import {
+  DiscardPolicyDialog,
+  LeavePolicyDialog,
+  PublishPolicyDialog,
+} from './policy/PolicyDialogs';
 
-const field =
-  'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm focus:outline-2 focus:outline-sky-700';
-const invalidField = 'border-rose-400 bg-rose-50/40';
-const primary =
-  'inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F4C81] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#0A3660] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700';
-
-const messageOf = (e: unknown) =>
-  e instanceof Error ? e.message : 'No se pudo completar la operación. Intenta de nuevo.';
-
-type NumberSpec = { key: NumberField; label: string; hint?: string };
-type Group = { title: string; numbers: NumberSpec[]; flags: { key: FlagField; label: string }[] };
-
-// pricePerPound no se muestra: cada bolsa del servicio por peso tiene su propio precio.
-const GROUPS: Group[] = [
-  {
-    title: 'Precios de la solicitud',
-    numbers: [
-      { key: 'taxRate', label: 'IVA (%)', hint: 'Ej: 15' },
-      { key: 'pickupFee', label: 'Cargo de recogida ($)' },
-      { key: 'deliveryFee', label: 'Cargo de entrega a domicilio ($)' },
-      { key: 'minimumOrderAmount', label: 'Monto mínimo de la solicitud ($)', hint: 'Opcional' },
-    ],
-    flags: [{ key: 'taxIncluded', label: 'Los precios ya incluyen IVA' }],
-  },
-  {
-    title: 'Cambios, cancelaciones y cargos',
-    numbers: [
-      { key: 'cutoffMinutes', label: 'Anticipación para cambios y cancelaciones (minutos)' },
-      { key: 'lateCancellationFee', label: 'Cargo por cancelación tardía ($)' },
-      { key: 'noShowFee', label: 'Cargo por ausencia del cliente ($)' },
-      { key: 'failedPickupFee', label: 'Cargo por recogida fallida ($)' },
-    ],
-    flags: [
-      { key: 'blockNewOrdersOnCharges', label: 'Bloquear nuevas solicitudes si hay cargos pendientes' },
-      { key: 'requireStorePickupSlot', label: 'Exigir franja de retiro en sede al crear la solicitud' },
-    ],
-  },
-  {
-    title: 'Choferes y custodia',
-    numbers: [
-      { key: 'driverLimit', label: 'Límite de carga por chofer (solicitudes)' },
-      { key: 'handoffMaxAttempts', label: 'Intentos máximos del código de entrega' },
-      { key: 'handoffTtlMinutes', label: 'Vigencia del código de entrega (minutos)' },
-    ],
-    flags: [
-      { key: 'enforceDriverLimit', label: 'Aplicar el límite de carga del chofer' },
-      { key: 'driverMayReorder', label: 'Permitir al chofer reordenar sus paradas pendientes' },
-    ],
-  },
-  {
-    title: 'Clientes, billetera y puntos',
-    numbers: [
-      { key: 'walletTopUpMin', label: 'Recarga mínima de billetera ($)' },
-      { key: 'walletTopUpMax', label: 'Recarga máxima de billetera ($)' },
-      { key: 'pointsPerCurrencyUnit', label: 'Puntos por cada $1' },
-      { key: 'kycMaxResubmissions', label: 'Reenvíos de verificación de identidad tras un rechazo' },
-    ],
-    flags: [],
-  },
-];
-
-const dateTime = (iso: string) =>
-  new Intl.DateTimeFormat('es-EC', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
-
+const ICONS: Record<CategoryId, LucideIcon> = {
+  general: Globe,
+  pricing: Receipt,
+  cancellations: CalendarClock,
+  logistics: Truck,
+  wallet: Wallet,
+  verification: ShieldCheck,
+};
 export function PolicyPanel() {
-  const { showToast } = useApp();
-  const [active, setActive] = useState<Policy | null>(null);
-  const [history, setHistory] = useState<Policy[]>([]);
-  const [form, setForm] = useState<PolicyForm>(formFromPolicy(null));
-  const [errors, setErrors] = useState<ReturnType<typeof validatePolicyForm>>({});
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const pages = usePagination(history, 'policy-history');
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setLoadError('');
-    try {
-      const [current, versions] = await Promise.all([getActivePolicy(), getPolicyHistory()]);
-      setActive(current);
-      setHistory(versions);
-      setForm(formFromPolicy(current));
-      setErrors({});
-    } catch (e) {
-      setLoadError(messageOf(e));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    const found = validatePolicyForm(form);
-    setErrors(found);
-    if (Object.keys(found).length) return;
-    setBusy(true);
-    try {
-      const published = await publishPolicy(inputFromForm(form));
-      showToast({ type: 'success', title: `Política publicada: versión ${published.version}` });
-      await load();
-    } catch (err) {
-      showToast({ type: 'error', title: 'No se pudo publicar la política', message: messageOf(err) });
-    } finally {
-      setBusy(false);
-    }
+  const model = usePolicyDraft();
+  const [category, setCategory] = useState<SettingsCategory>('general');
+  const [reviewing, setReviewing] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
+  const dirty = model.changes.length > 0;
+  const guard = useSettingsExitGuard(dirty, model.busy);
+  const selected = CATEGORIES.find((c) => c.id === category);
+  const changed = new Set(model.changes.map((c) => c.field.key));
+  const visibleActive = model.conflict ?? model.active;
+  const missing = REQUIRED_FOR_ORDERS.filter(
+    ({ key }) =>
+      model.active?.[key] === null || model.active?.[key] === undefined,
+  );
+  const counts = (id: CategoryId) =>
+    model.changes.filter((c) => c.field.category === id).length;
+  const hasErrors = (id: CategoryId) =>
+    ALL_FIELDS.some((f) => f.category === id && model.errors[f.key]);
+  const locateError = (errors: ReturnType<typeof model.validate>) => {
+    const first = ALL_FIELDS.find((f) => errors[f.key]);
+    if (!first) return;
+    setCategory(fieldCategory(first.key));
+    window.requestAnimationFrame(() =>
+      document.getElementById(`policy-${first.key}`)?.focus(),
+    );
   };
-
-  const missing = REQUIRED_FOR_ORDERS.filter(({ key }) => active?.[key] === null || active?.[key] === undefined);
-
+  const review = () => {
+    const errors = model.validate(false);
+    if (Object.keys(errors).length) locateError(errors);
+    else setReviewing(true);
+  };
+  const onChange = (key: Parameter, value: string | boolean | null) => {
+    model.setDraft((prev) => updateDraft(prev, key, value));
+    model.setErrors((prev) => ({ ...prev, [key]: undefined }));
+  };
   return (
-    <section className="fintech-card overflow-hidden">
-      <header className="border-b border-slate-100 p-5">
-        <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-          <Settings2 className="h-4 w-4 text-sky-800" aria-hidden />
-          Política de negocio
-        </h2>
-        <p className="mt-1 text-xs text-slate-500">
-          Reglas vigentes de la operación. Cada cambio publica una versión nueva; las solicitudes ya
-          creadas conservan la versión con la que se crearon.
-        </p>
+    <section
+      aria-label="Políticas globales del sistema"
+      className="min-w-0 rounded-xl border border-slate-200 bg-white"
+    >
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-5 py-4 sm:px-6">
+        <div>
+          <h2 className="text-base font-semibold text-ink">
+            Políticas globales
+          </h2>
+          {visibleActive ? (
+            <>
+              <p className="mt-1 text-xs text-slate-500">
+                Última publicación:{' '}
+                {policyDate(visibleActive.createdAt, visibleActive.timezone)}
+              </p>
+              {visibleActive.reason && (
+                <p className="mt-1 max-w-3xl break-words text-sm text-slate-600">
+                  {visibleActive.reason}
+                </p>
+              )}
+            </>
+          ) : (
+            !model.loading &&
+            !model.loadError && (
+              <p className="mt-1 text-sm text-slate-500">
+                Todavía no hay una política publicada. Completa los parámetros y
+                revisa la primera configuración.
+              </p>
+            )
+          )}
+        </div>
+        {visibleActive && (
+          <span className="rounded-md bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800">
+            Versión {visibleActive.version} vigente
+          </span>
+        )}
       </header>
-
-      <div className="space-y-5 p-5">
-        {loading ? (
-          <p role="status" className="py-6 text-center text-sm text-slate-500">
-            Cargando política...
-          </p>
-        ) : loadError ? (
-          <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
-            <p className="font-semibold">No se pudo cargar la política.</p>
-            <p className="mt-1">{loadError}</p>
-            <button type="button" className={`${primary} mt-3`} onClick={() => void load()}>
-              Reintentar
-            </button>
-          </div>
-        ) : (
-          <>
-            {!active ? (
-              <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
-                Todavía no hay una política publicada. Sin ella no se pueden crear franjas ni
-                solicitudes. Completa los datos y publícala.
-              </p>
-            ) : (
-              <div className="flex flex-wrap gap-3 rounded-xl bg-sky-50 p-4 text-xs text-sky-900">
-                <Info className="h-5 w-5 shrink-0" aria-hidden />
-                <p>
-                  Vigente: <strong>versión {active.version}</strong>, publicada el{' '}
-                  {dateTime(active.createdAt)}
-                  {active.reason ? ` · ${active.reason}` : ''}.
-                </p>
-              </div>
-            )}
-            {active && missing.length > 0 && (
-              <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
-                Falta configurar: {missing.map((m) => m.label).join(', ')}. Sin estos valores el
-                servidor no puede calcular el precio de una solicitud.
-              </p>
-            )}
-
-            <form className="space-y-6" onSubmit={submit} noValidate>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-sm font-medium">
-                    Zona horaria
-                    <input
-                      aria-invalid={!!errors.timezone}
-                      aria-describedby="policy-timezone-error"
-                      className={`${field} font-mono ${errors.timezone ? invalidField : ''}`}
-                      value={form.timezone}
-                      onChange={(e) => setForm({ ...form, timezone: e.target.value })}
-                    />
-                  </label>
-                  <FieldError id="policy-timezone-error" message={errors.timezone} />
-                </div>
-              </div>
-
-              {GROUPS.map((group) => (
-                <fieldset key={group.title} className="space-y-3 border-t border-slate-100 pt-4">
-                  <legend className="pr-2 text-xs font-bold uppercase tracking-wide text-slate-500">
-                    {group.title}
-                  </legend>
-                  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                    {group.numbers.map(({ key, label, hint }) => (
-                      <div key={key}>
-                        <label className="block text-sm font-medium">
-                          {label}
-                          <input
-                            inputMode="decimal"
-                            placeholder={hint ?? 'Sin configurar'}
-                            aria-invalid={!!errors[key]}
-                            aria-describedby={`policy-${key}-error`}
-                            className={`${field} ${errors[key] ? invalidField : ''}`}
-                            value={form[key]}
-                            onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-                          />
-                        </label>
-                        <FieldError id={`policy-${key}-error`} message={errors[key]} />
-                      </div>
-                    ))}
-                  </div>
-                  {group.flags.length > 0 && (
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {group.flags.map(({ key, label }) => (
-                        <label key={key} className="flex items-start gap-2 text-sm">
-                          <input
-                            type="checkbox"
-                            className="mt-0.5"
-                            checked={form[key]}
-                            onChange={(e) => setForm({ ...form, [key]: e.target.checked })}
-                          />
-                          {label}
-                        </label>
-                      ))}
-                    </div>
-                  )}
-                </fieldset>
+      <div className="min-w-0 md:grid md:grid-cols-[224px_minmax(0,1fr)]">
+        <nav
+          aria-label="Categorías de configuración"
+          className="border-b border-slate-200 p-3 md:border-r md:border-b-0 md:p-4"
+        >
+          <label className="block text-xs font-medium text-slate-600 md:hidden">
+            Categoría de configuración
+            <select
+              className={field}
+              value={category}
+              disabled={model.busy}
+              onChange={(e) => setCategory(e.target.value as SettingsCategory)}
+            >
+              {CATEGORIES.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                  {counts(c.id) ? ` (${counts(c.id)} cambios)` : ''}
+                  {hasErrors(c.id) ? ' · Con errores' : ''}
+                </option>
               ))}
-
-              <div className="space-y-3 border-t border-slate-100 pt-4">
-                <div>
-                  <label className="block text-sm font-medium">
-                    Motivo del cambio
-                    <input
-                      maxLength={500}
-                      aria-invalid={!!errors.reason}
-                      aria-describedby="policy-reason-error"
-                      className={`${field} ${errors.reason ? invalidField : ''}`}
-                      value={form.reason}
-                      onChange={(e) => setForm({ ...form, reason: e.target.value })}
-                      placeholder="Ej: Ajuste del cargo de entrega"
-                    />
-                  </label>
-                  <FieldError id="policy-reason-error" message={errors.reason} />
-                </div>
-                <p className="text-xs text-slate-500">
-                  Los campos vacíos quedan sin configurar. Las reglas que los necesitan se rechazan
-                  hasta que se completen.
+              <option value="history">Historial de versiones</option>
+            </select>
+          </label>
+          <div className="hidden space-y-1 md:block">
+            {CATEGORIES.map((c) => {
+              const Icon = ICONS[c.id],
+                count = counts(c.id),
+                errors = hasErrors(c.id);
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  aria-current={category === c.id ? 'page' : undefined}
+                  disabled={model.busy}
+                  onClick={() => setCategory(c.id)}
+                  className={`flex w-full items-start gap-2.5 rounded-lg px-3 py-3 text-left text-[13px] leading-5 transition-colors ${category === c.id ? 'bg-primary-soft font-semibold text-primary' : 'text-slate-600 hover:bg-slate-50'} disabled:opacity-50 ${focusRing}`}
+                >
+                  <Icon size={17} className="mt-0.5 shrink-0" aria-hidden />
+                  <span className="min-w-0 flex-1">
+                    {c.label}
+                    {errors && (
+                      <span className="block text-xs font-normal text-rose-700">
+                        Con errores
+                      </span>
+                    )}
+                  </span>
+                  {count > 0 && (
+                    <span
+                      aria-label={`${count} cambios pendientes`}
+                      className="rounded bg-white px-1.5 text-xs tabular-nums text-primary"
+                    >
+                      {count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+            <div className="mt-3 border-t border-slate-200 pt-3">
+              <button
+                type="button"
+                aria-current={category === 'history' ? 'page' : undefined}
+                disabled={model.busy}
+                onClick={() => setCategory('history')}
+                className={`flex w-full items-start gap-2.5 rounded-lg px-3 py-3 text-left text-[13px] leading-5 ${category === 'history' ? 'bg-primary-soft font-semibold text-primary' : 'text-slate-600 hover:bg-slate-50'} ${focusRing}`}
+              >
+                <History size={17} className="mt-0.5 shrink-0" aria-hidden />
+                Historial de versiones
+              </button>
+            </div>
+          </div>
+        </nav>
+        <div className="min-w-0 p-5 sm:p-6">
+          {model.loading ? (
+            <SettingsSkeleton />
+          ) : model.loadError ? (
+            <SettingsError
+              title="No se pudo cargar la configuración."
+              error={model.loadError}
+              retry={() => void model.load()}
+            />
+          ) : (
+            <>
+              <div className="mb-6">
+                <h3
+                  id="policy-category-title"
+                  tabIndex={-1}
+                  className="text-xl font-semibold tracking-tight text-ink"
+                >
+                  {selected?.label ?? 'Historial de versiones'}
+                </h3>
+                <p className="mt-1 text-sm leading-relaxed text-slate-500">
+                  {selected?.description ??
+                    'Consulta el registro de las políticas globales publicadas en el sistema.'}
                 </p>
-                <div className="flex justify-end">
-                  <button type="submit" className={primary} disabled={busy}>
-                    {busy ? 'Publicando...' : active ? 'Publicar nueva versión' : 'Publicar política'}
+              </div>
+              {model.conflict && (
+                <div
+                  role="alert"
+                  className="mb-5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+                >
+                  <p>
+                    Hay una versión más reciente en el servidor. Tu borrador se
+                    basa en la versión {model.active?.version ?? 'inicial'} y se
+                    conserva sin publicar.
+                  </p>
+                  <button
+                    type="button"
+                    className={`${btnSecondary} mt-3`}
+                    onClick={() => setDiscarding(true)}
+                  >
+                    Cargar versión vigente
                   </button>
                 </div>
-              </div>
-            </form>
-
-            {history.length > 0 && (
-              <div className="space-y-2 border-t border-slate-100 pt-4">
-                <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-500">
-                  <History className="h-4 w-4" aria-hidden />
-                  Historial de versiones
-                </h3>
-                <div className="overflow-x-auto rounded-xl border border-slate-200/80">
-                  <table className="w-full text-left text-xs">
-                    <caption className="sr-only">Historial de la política de negocio</caption>
-                    <thead className="border-b border-slate-200/80 bg-slate-50/80 font-semibold text-slate-600">
-                      <tr>
-                        <th className="px-4 py-3">Versión</th>
-                        <th className="px-4 py-3">Publicada</th>
-                        <th className="px-4 py-3">Motivo</th>
-                        <th className="px-4 py-3">Estado</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {pages.rows.map((p) => (
-                        <tr key={p.id}>
-                          <td className="px-4 py-3 font-mono font-bold">{p.version}</td>
-                          <td className="whitespace-nowrap px-4 py-3">{dateTime(p.createdAt)}</td>
-                          <td className="px-4 py-3 text-slate-700">{p.reason ?? '—'}</td>
-                          <td className="px-4 py-3">
-                            {p.active ? (
-                              <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
-                                Vigente
-                              </span>
-                            ) : (
-                              <span className="text-slate-500">Reemplazada</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <TablePagination pagination={pages} label="versiones" />
-              </div>
-            )}
-          </>
-        )}
+              )}
+              {model.active && missing.length > 0 && category !== 'history' && (
+                <p
+                  role="alert"
+                  className="mb-5 rounded-lg bg-amber-50 p-3 text-xs leading-relaxed text-amber-900"
+                >
+                  Falta configurar: {missing.map((m) => m.label).join(', ')}.
+                  Sin estos valores el servidor no puede calcular el precio de
+                  una solicitud.
+                </p>
+              )}
+              {category === 'history' ? (
+                <PolicyHistory
+                  rows={model.history}
+                  loading={model.historyLoading}
+                  error={model.historyError}
+                  retry={() => void model.loadHistory()}
+                />
+              ) : (
+                <fieldset
+                  disabled={model.busy}
+                  aria-labelledby="policy-category-title"
+                  className="min-w-0 max-w-3xl"
+                >
+                  <PolicyCategoryFields
+                    category={category}
+                    form={model.draft}
+                    errors={model.errors}
+                    changed={changed}
+                    onChange={onChange}
+                  />
+                </fieldset>
+              )}
+            </>
+          )}
+        </div>
       </div>
+      {!model.loading &&
+        !model.loadError &&
+        (category !== 'history' || dirty) && (
+          <footer
+            className="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-b-xl border-t border-slate-200 bg-white px-5 py-4 sm:px-6"
+            aria-label="Acciones de configuración"
+          >
+            <div aria-live="polite" className="text-sm text-ink">
+              {dirty ? (
+                <>
+                  <p className="font-medium">
+                    {model.changes.length}{' '}
+                    {model.changes.length === 1
+                      ? 'cambio pendiente'
+                      : 'cambios pendientes'}
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {Object.values(model.errors).some(Boolean)
+                      ? 'Revisa los campos con errores antes de continuar.'
+                      : 'Aún no publicados'}
+                  </p>
+                </>
+              ) : (
+                <p className="inline-flex items-center gap-2 text-slate-500">
+                  <Check size={16} aria-hidden />
+                  Sin cambios pendientes
+                </p>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className={btnSecondary}
+                disabled={!dirty || model.busy}
+                onClick={() => setDiscarding(true)}
+              >
+                Descartar
+              </button>
+              <button
+                type="button"
+                className={btnPrimary}
+                disabled={!dirty || model.busy}
+                onClick={review}
+              >
+                Revisar cambios
+              </button>
+            </div>
+          </footer>
+        )}
+      {reviewing && (
+        <PublishPolicyDialog
+          version={model.active?.version}
+          changes={model.changes}
+          reason={model.draft.reason}
+          reasonError={model.errors.reason}
+          error={model.publishError}
+          busy={model.busy}
+          conflict={!!model.conflict}
+          onReason={(reason) => {
+            model.setDraft((prev) => ({ ...prev, reason }));
+            model.setErrors((prev) => ({ ...prev, reason: undefined }));
+          }}
+          close={() => setReviewing(false)}
+          publish={() => {
+            void model.publish().then((success) => {
+              if (success) {
+                setReviewing(false);
+                window.requestAnimationFrame(() => document.getElementById('policy-category-title')?.focus());
+              }
+            });
+          }}
+          loadLatest={() => { setReviewing(false); setDiscarding(true); }}
+        />
+      )}
+      {discarding && (
+        <DiscardPolicyDialog
+          count={model.changes.length}
+          latest={!!model.conflict}
+          close={() => setDiscarding(false)}
+          confirm={() => {
+            model.discard();
+            setDiscarding(false);
+            setReviewing(false);
+            window.requestAnimationFrame(() => document.getElementById('policy-category-title')?.focus());
+          }}
+        />
+      )}
+      {guard.pending && (
+        <LeavePolicyDialog stay={guard.stay} leave={guard.leave} />
+      )}
     </section>
-  );
-}
-
-function FieldError({ id, message }: { id: string; message?: string }) {
-  if (!message) return null;
-  return (
-    <span id={id} className="mt-1 block text-xs font-normal text-rose-700">
-      {message}
-    </span>
   );
 }

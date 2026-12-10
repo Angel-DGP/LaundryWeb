@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { LogOut } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
+import { requestGuardedNavigation } from '../../shared/navigation/pendingNavigation';
 
 export function SidebarUserCard({
   compact,
@@ -64,11 +65,13 @@ export function SidebarUserCard({
         title="Cerrar sesión"
         aria-label="Cerrar sesión"
         whileTap={{ scale: 0.94 }}
-        onClick={() => {
-          logout();
-          onNavigate();
-          navigate('/login');
-        }}
+        onClick={() =>
+          requestGuardedNavigation(() => {
+            logout();
+            onNavigate();
+            navigate('/login');
+          })
+        }
         className={`sidebar-focus flex shrink-0 cursor-pointer items-center justify-center rounded-xl text-blue-100 transition-colors hover:bg-white/10 hover:text-white ${compact ? 'size-10' : 'size-8'}`}
       >
         <LogOut className="size-4" aria-hidden="true" />

@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import './shared/navigation/pendingNavigation';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { MotionConfig } from 'motion/react';
 import { AppProvider } from './context/AppContext';
