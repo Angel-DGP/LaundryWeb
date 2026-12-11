@@ -181,7 +181,9 @@ export async function listOrders(
   const path = `/orders${queryStr ? `?${queryStr}` : ''}`;
 
   const res = await apiRequest<
-    ListOrdersResponse | BackendOrderSummary[] | { data?: BackendOrderSummary[] }
+    | ListOrdersResponse
+    | BackendOrderSummary[]
+    | { data?: BackendOrderSummary[] }
   >(path, {
     method: 'GET',
     token: session.getToken(),
@@ -307,7 +309,15 @@ const GYE_LAT = -2.1894;
 const GYE_LNG = -79.8891;
 
 type LegView = { status: LegStatus; milestone: Milestone };
-const PLANT = ['AT_FACILITY', 'WEIGHING', 'INSPECTION', 'PRICING_PENDING', 'CUSTOMER_APPROVAL_PENDING', 'IN_PROCESS', 'QUALITY_CONTROL'];
+const PLANT = [
+  'AT_FACILITY',
+  'WEIGHING',
+  'INSPECTION',
+  'PRICING_PENDING',
+  'CUSTOMER_APPROVAL_PENDING',
+  'IN_PROCESS',
+  'QUALITY_CONTROL',
+];
 const INBOUND: Record<string, Milestone> = {
   PICKUP_ASSIGNED: 'ASSIGNED',
   HEADING_TO_PICKUP: 'EN_ROUTE',
@@ -336,26 +346,46 @@ export function localStateFromServer(
   hasOutboundDriver: boolean,
   previous?: string | null,
 ): { status: OrderStatus; inbound: LegView; outbound: LegView } {
-  const pending = (driver: boolean): LegView => ({ status: 'SCHEDULED', milestone: driver ? 'ASSIGNED' : 'PENDING' });
+  const pending = (driver: boolean): LegView => ({
+    status: 'SCHEDULED',
+    milestone: driver ? 'ASSIGNED' : 'PENDING',
+  });
   const done: LegView = { status: 'COMPLETED', milestone: 'DELIVERED' };
-  if (status === 'COMPLETED') return { status: 'COMPLETED', inbound: done, outbound: done };
+  if (status === 'COMPLETED')
+    return { status: 'COMPLETED', inbound: done, outbound: done };
   if (status in OUTBOUND) {
     const milestone = OUTBOUND[status];
     return {
       status: 'READY',
       inbound: done,
       outbound: {
-        status: milestone === 'DELIVERED' ? 'COMPLETED' : milestone === 'PENDING' ? 'SCHEDULED' : 'IN_PROGRESS',
+        status:
+          milestone === 'DELIVERED'
+            ? 'COMPLETED'
+            : milestone === 'PENDING'
+              ? 'SCHEDULED'
+              : 'IN_PROGRESS',
         milestone,
       },
     };
   }
-  if (PLANT.includes(status)) return { status: status as OrderStatus, inbound: done, outbound: pending(hasOutboundDriver) };
+  if (PLANT.includes(status))
+    return {
+      status: status as OrderStatus,
+      inbound: done,
+      outbound: pending(hasOutboundDriver),
+    };
   if (status in INBOUND)
-    return { status: 'AWAITING_INTAKE', inbound: { status: 'IN_PROGRESS', milestone: INBOUND[status] }, outbound: pending(hasOutboundDriver) };
+    return {
+      status: 'AWAITING_INTAKE',
+      inbound: { status: 'IN_PROGRESS', milestone: INBOUND[status] },
+      outbound: pending(hasOutboundDriver),
+    };
   if (status === 'INCIDENT' || status === 'CANCELLED') {
     // Se conserva hasta dónde llegó la solicitud antes de la incidencia o la cancelación.
-    const before = previous ? localStateFromServer(previous, hasInboundDriver, hasOutboundDriver) : null;
+    const before = previous
+      ? localStateFromServer(previous, hasInboundDriver, hasOutboundDriver)
+      : null;
     return {
       status: status as OrderStatus,
       inbound: before?.inbound ?? pending(hasInboundDriver),
@@ -363,7 +393,11 @@ export function localStateFromServer(
     };
   }
   // PAYMENT_PENDING, CONFIRMED.
-  return { status: status as OrderStatus, inbound: pending(hasInboundDriver), outbound: pending(hasOutboundDriver) };
+  return {
+    status: status as OrderStatus,
+    inbound: pending(hasInboundDriver),
+    outbound: pending(hasOutboundDriver),
+  };
 }
 
 const METHOD_BY_KIND: Record<string, PaymentMethod> = {
@@ -373,8 +407,9 @@ const METHOD_BY_KIND: Record<string, PaymentMethod> = {
 };
 
 /** `paymentMethodKind` del servidor (WALLET, CARD, TRANSFER). Sin dato no se supone ninguno. */
-export const paymentMethodFromKind = (kind?: string | null): PaymentMethod | undefined =>
-  kind ? METHOD_BY_KIND[kind] : undefined;
+export const paymentMethodFromKind = (
+  kind?: string | null,
+): PaymentMethod | undefined => (kind ? METHOD_BY_KIND[kind] : undefined);
 
 const PAYMENT_STATUSES: OrderPricing['paymentStatus'][] = [
   'PENDING_AMOUNT',
@@ -386,7 +421,9 @@ const PAYMENT_STATUSES: OrderPricing['paymentStatus'][] = [
 ];
 
 /** Estado de pago del servidor. Si falta o no se reconoce, queda pendiente: nunca se da por pagado. */
-export const paymentStatusFromServer = (status?: string | null): OrderPricing['paymentStatus'] =>
+export const paymentStatusFromServer = (
+  status?: string | null,
+): OrderPricing['paymentStatus'] =>
   PAYMENT_STATUSES.includes(status as OrderPricing['paymentStatus'])
     ? (status as OrderPricing['paymentStatus'])
     : 'PENDING';
@@ -419,8 +456,10 @@ export function mapBackendOrderToOrder(
 
   const inboundLeg = detail?.legs?.find((l) => l.kind === 'INBOUND');
   const outboundLeg = detail?.legs?.find((l) => l.kind === 'OUTBOUND');
-  const openIncident = ((detail as any)?.incidents as { status?: string; previousStatus?: string | null }[] | undefined)
-    ?.find((i) => i.status !== 'RESOLVED' && i.status !== 'CLOSED');
+  const openIncident = (
+    (detail as any)?.incidents as
+      { status?: string; previousStatus?: string | null }[] | undefined
+  )?.find((i) => i.status !== 'RESOLVED' && i.status !== 'CLOSED');
   const local = localStateFromServer(
     raw.status,
     Boolean(inboundLeg?.driverId),
@@ -428,16 +467,32 @@ export function mapBackendOrderToOrder(
     openIncident?.previousStatus,
   );
 
-  const inboundLat = Number(inboundLeg?.latitude) || existing?.customerAddress?.coordinates?.lat || GYE_LAT;
-  const inboundLng = Number(inboundLeg?.longitude) || existing?.customerAddress?.coordinates?.lng || GYE_LNG;
+  const inboundLat =
+    Number(inboundLeg?.latitude) ||
+    existing?.customerAddress?.coordinates?.lat ||
+    GYE_LAT;
+  const inboundLng =
+    Number(inboundLeg?.longitude) ||
+    existing?.customerAddress?.coordinates?.lng ||
+    GYE_LNG;
 
-  const outboundLat = Number(outboundLeg?.latitude) || existing?.deliveryAddress?.coordinates?.lat || GYE_LAT;
-  const outboundLng = Number(outboundLeg?.longitude) || existing?.deliveryAddress?.coordinates?.lng || GYE_LNG;
+  const outboundLat =
+    Number(outboundLeg?.latitude) ||
+    existing?.deliveryAddress?.coordinates?.lat ||
+    GYE_LAT;
+  const outboundLng =
+    Number(outboundLeg?.longitude) ||
+    existing?.deliveryAddress?.coordinates?.lng ||
+    GYE_LNG;
 
   const customerAddress: Address = {
-    street: inboundLeg?.addressText || existing?.customerAddress?.street || 'Guayaquil',
+    street:
+      inboundLeg?.addressText ||
+      existing?.customerAddress?.street ||
+      'Guayaquil',
     number: existing?.customerAddress?.number || '',
-    neighborhood: existing?.customerAddress?.neighborhood || facility?.zone || 'Guayaquil',
+    neighborhood:
+      existing?.customerAddress?.neighborhood || facility?.zone || 'Guayaquil',
     city: existing?.customerAddress?.city || 'Guayaquil',
     reference: existing?.customerAddress?.reference,
     coordinates: {
@@ -447,9 +502,13 @@ export function mapBackendOrderToOrder(
   };
 
   const deliveryAddress: Address = {
-    street: outboundLeg?.addressText || existing?.deliveryAddress?.street || 'Guayaquil',
+    street:
+      outboundLeg?.addressText ||
+      existing?.deliveryAddress?.street ||
+      'Guayaquil',
     number: existing?.deliveryAddress?.number || '',
-    neighborhood: existing?.deliveryAddress?.neighborhood || facility?.zone || 'Guayaquil',
+    neighborhood:
+      existing?.deliveryAddress?.neighborhood || facility?.zone || 'Guayaquil',
     city: existing?.deliveryAddress?.city || 'Guayaquil',
     reference: existing?.deliveryAddress?.reference,
     coordinates: {
@@ -461,7 +520,8 @@ export function mapBackendOrderToOrder(
   const pickupDriverId = inboundLeg?.driverId ?? existing?.pickup?.driverId;
   const pickupDriver = drivers.find((d) => d.id === pickupDriverId);
 
-  const deliveryDriverId = outboundLeg?.driverId ?? existing?.delivery?.driverId;
+  const deliveryDriverId =
+    outboundLeg?.driverId ?? existing?.delivery?.driverId;
   const deliveryDriver = drivers.find((d) => d.id === deliveryDriverId);
 
   const pickupDate = inboundLeg?.slot?.date
@@ -484,9 +544,11 @@ export function mapBackendOrderToOrder(
     ? `${outboundLeg.slot.startTime} - ${outboundLeg.slot.endTime}`
     : existing?.delivery?.timeSlot || 'Pendiente';
 
-  const items: OrderItem[] = detail?.items?.length
+  const items: OrderItem[] = detail?.items
     ? detail.items.map((it) => {
-        const label = [it.garment?.name, it.service?.name].filter(Boolean).join(' · ');
+        const label = [it.garment?.name, it.service?.name]
+          .filter(Boolean)
+          .join(' · ');
         return {
           id: it.id,
           name: label || it.notes || 'Prenda de servicio',
@@ -496,15 +558,7 @@ export function mapBackendOrderToOrder(
           notes: it.notes ?? undefined,
         };
       })
-    : existing?.items ?? [
-        {
-          id: `ITEM-${raw.id.slice(0, 4)}`,
-          name: 'Carga estándar',
-          quantity: detail?.estimatedWeightLb ? Math.round(Number(detail.estimatedWeightLb)) : 1,
-          unitPrice: Number(raw.total) || 15,
-          category: 'PRENDAS',
-        },
-      ];
+    : (existing?.items ?? []);
 
   const extras = detail?.extras?.length
     ? detail.extras.map((ex) => ({
@@ -512,11 +566,12 @@ export function mapBackendOrderToOrder(
         name: ex.extra?.name || 'Servicio extra',
         price: Number(ex.price),
       }))
-    : existing?.extras ?? [];
+    : (existing?.extras ?? []);
 
-  const timeline: OrderTimelineEvent[] = detail?.events?.length
+  const timeline: OrderTimelineEvent[] = detail?.events
     ? detail.events.map((ev) => ({
         id: ev.id,
+        createdAt: ev.createdAt,
         status: ev.status as OrderStatus,
         label: ev.title + (ev.description ? `: ${ev.description}` : ''),
         timestamp: ev.createdAt
@@ -528,31 +583,34 @@ export function mapBackendOrderToOrder(
         userName: ev.actorRole ?? 'Personal',
         userRole: (ev.actorRole as any) ?? 'SUPERVISOR',
       }))
-    : existing?.timeline ?? [
-        {
-          id: `TL-${raw.id.slice(0, 4)}`,
-          status: raw.status as OrderStatus,
-          label: 'Datos de la solicitud actualizados',
-          timestamp: 'Reciente',
-          userName: 'Sistema',
-          userRole: 'ADMIN',
-        },
-      ];
+    : (existing?.timeline ?? []);
 
   const totalAmount = Number(raw.total ?? existing?.pricing?.total ?? 0) || 0;
   // Un monto ausente no puede quedar en NaN: guardado pasa a null y rompe la vista al recargar.
-  const itemsSubtotal = detail ? Number(detail.itemsSubtotal) || 0 : totalAmount;
-  const discount = detail ? Number(detail.discount) || 0 : (existing?.pricing?.discount ?? 0);
-  const extrasTotal = detail ? Number(detail.extrasTotal) || 0 : (existing?.pricing?.extrasTotal ?? 0);
-  const deliveryFee = detail ? Number(detail.logisticsFee) || 0 : (existing?.pricing?.deliveryFee ?? 0);
+  const itemsSubtotal = detail
+    ? Number(detail.itemsSubtotal) || 0
+    : totalAmount;
+  const discount = detail
+    ? Number(detail.discount) || 0
+    : (existing?.pricing?.discount ?? 0);
+  const extrasTotal = detail
+    ? Number(detail.extrasTotal) || 0
+    : (existing?.pricing?.extrasTotal ?? 0);
+  const deliveryFee = detail
+    ? Number(detail.logisticsFee) || 0
+    : (existing?.pricing?.deliveryFee ?? 0);
 
-  const priority: OrderPriority = detail?.priority ? 'HIGH' : existing?.priority ?? 'NORMAL';
+  const priority: OrderPriority = detail?.priority
+    ? 'HIGH'
+    : (existing?.priority ?? 'NORMAL');
   const slaStatus: SLARisk = existing?.slaStatus ?? 'ON_TIME';
 
   const orderNumberStr = raw.number ? String(raw.number).padStart(4, '0') : '';
   const trackingNumber =
     (raw as any).trackingNumber ||
-    (orderNumberStr ? `SOL-${orderNumberStr}` : existing?.trackingNumber || `SOL-${raw.id.slice(0, 6)}`);
+    (orderNumberStr
+      ? `SOL-${orderNumberStr}`
+      : existing?.trackingNumber || `SOL-${raw.id.slice(0, 6)}`);
 
   const customerName =
     (raw as any).customer?.user?.name ||
@@ -594,15 +652,21 @@ export function mapBackendOrderToOrder(
     customerAddress,
     deliveryAddress,
     facilityId: resolvedFacilityId,
-    facilityName: facility?.name || existing?.facilityName || 'Sede Operativa Guayaquil',
+    facilityName:
+      (raw as BackendOrderDetail & { facilityName?: string }).facilityName ||
+      facility?.name ||
+      existing?.facilityName ||
+      'Sede no informada',
     zoneId: facility?.zoneId || existing?.zoneId || 'ZONA-GYE-CENTRO',
-    zoneName: facility?.zone || existing?.zoneName || 'Guayaquil',
+    zoneName: facility?.zone || existing?.zoneName || 'Zona no informada',
     priority,
     status: local.status,
     // Etapa en la que se retuvo (incidencia abierta del servidor); solo se usa para mostrar la fase.
-    previousStatus: (openIncident?.previousStatus as OrderStatus | undefined) ?? existing?.previousStatus,
+    previousStatus:
+      (openIncident?.previousStatus as OrderStatus | undefined) ??
+      existing?.previousStatus,
     slaStatus,
-    slaDeadline: existing?.slaDeadline || '24h',
+    slaDeadline: existing?.slaDeadline || '',
     slaProgressPercent: existing?.slaProgressPercent ?? 20,
     items,
     itemCount: items.reduce((acc, it) => acc + it.quantity, 0),
@@ -615,10 +679,25 @@ export function mapBackendOrderToOrder(
       deliveryFee,
       total: totalAmount,
       currency: 'USD',
+      ...(detail?.tax !== undefined ? { taxAmount: Number(detail.tax) } : {}),
+      ...(detail?.amountPaid !== undefined
+        ? { amountPaid: Number(detail.amountPaid) }
+        : {}),
+      ...(detail?.amountDue !== undefined
+        ? { amountDue: Number(detail.amountDue) }
+        : {}),
+      ...(detail?.pricePerPound != null
+        ? {
+            pricePerWeightUnit: Number(detail.pricePerPound),
+            weightUnit: 'LB' as const,
+          }
+        : {}),
       // Lo que dice el servidor, sin suponer: sin método queda sin definir y sin estado, pendiente.
       paymentMethod: paymentMethodFromKind(detail?.paymentMethodKind),
       paymentStatus: paymentStatusFromServer(raw.paymentStatus),
-      pricingModel: ((detail?.pricingModel || existing?.pricing?.pricingModel) as any) ?? 'FIXED',
+      pricingModel:
+        ((detail?.pricingModel || existing?.pricing?.pricingModel) as any) ??
+        'FIXED',
       pricingStatus: (raw.pricingStatus as any) ?? 'CALCULATED',
       amountKnown: raw.pricingStatus !== 'PENDING_WEIGHT',
       includedWeightLb: Number(detail?.includedWeightLb) || undefined,
@@ -628,7 +707,8 @@ export function mapBackendOrderToOrder(
       timeSlot: pickupSlotText,
       driverId: pickupDriverId,
       driverName: pickupDriver?.name ?? existing?.pickup?.driverName,
-      vehiclePlate: pickupDriver?.vehiclePlate ?? existing?.pickup?.vehiclePlate,
+      vehiclePlate:
+        pickupDriver?.vehiclePlate ?? existing?.pickup?.vehiclePlate,
       notes: inboundLeg?.addressText,
     },
     delivery: {
@@ -636,9 +716,12 @@ export function mapBackendOrderToOrder(
       timeSlot: deliverySlotText,
       driverId: deliveryDriverId,
       driverName: deliveryDriver?.name ?? existing?.delivery?.driverName,
-      vehiclePlate: deliveryDriver?.vehiclePlate ?? existing?.delivery?.vehiclePlate,
-      recipientName: customer?.fullName || existing?.delivery?.recipientName || 'Cliente',
-      recipientPhone: customer?.phone || existing?.delivery?.recipientPhone || '',
+      vehiclePlate:
+        deliveryDriver?.vehiclePlate ?? existing?.delivery?.vehiclePlate,
+      recipientName:
+        customer?.fullName || existing?.delivery?.recipientName || 'Cliente',
+      recipientPhone:
+        customer?.phone || existing?.delivery?.recipientPhone || '',
       notes: outboundLeg?.addressText,
     },
     incidentsCount: existing?.incidentsCount ?? 0,
@@ -652,7 +735,13 @@ export function mapBackendOrderToOrder(
     version: raw.version ?? existing?.version ?? 1,
     // La inspección quedó hecha si el servidor ya pasó de esa etapa.
     inspectionCompleted:
-      ['PRICING_PENDING', 'CUSTOMER_APPROVAL_PENDING', 'IN_PROCESS', 'QUALITY_CONTROL', 'COMPLETED'].includes(raw.status) ||
+      [
+        'PRICING_PENDING',
+        'CUSTOMER_APPROVAL_PENDING',
+        'IN_PROCESS',
+        'QUALITY_CONTROL',
+        'COMPLETED',
+      ].includes(raw.status) ||
       raw.status in OUTBOUND ||
       Boolean(existing?.inspectionCompleted),
     // Versión del modelo local (2), no la del servidor: con otro valor la Web volvería a
@@ -703,8 +792,15 @@ export async function fetchFullOrders(
 
   return summaries.map((summary, idx) => {
     const detailRes = detailsSettled[idx];
-    const rawData = detailRes.status === 'fulfilled' ? detailRes.value : summary;
+    const rawData =
+      detailRes.status === 'fulfilled' ? detailRes.value : summary;
     const existing = existingOrders.find((o) => o.id === summary.id);
-    return mapBackendOrderToOrder(rawData, existing, customers, facilities, drivers);
+    return mapBackendOrderToOrder(
+      rawData,
+      existing,
+      customers,
+      facilities,
+      drivers,
+    );
   });
 }

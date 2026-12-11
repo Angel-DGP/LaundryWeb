@@ -122,7 +122,6 @@ test('en planta el detalle muestra la fase y enlaza a Planta, sin botones de pro
   // Acciones: retener se hace en Planta.
   await page.getByRole('button', { name: /^Acciones/ }).click();
   await expect(page.getByRole('link', { name: 'Retener en Planta' })).toHaveAttribute('href', href);
-  await page.getByRole('button', { name: /^Acciones/ }).click();
 
   // Registrar incidencia sigue disponible, pero sin la casilla de retención.
   await page.getByRole('button', { name: 'Registrar incidencia' }).click();

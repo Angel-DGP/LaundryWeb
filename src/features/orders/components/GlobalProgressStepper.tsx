@@ -1,160 +1,141 @@
-import React from 'react';
 import { Check, AlertTriangle, Clock } from 'lucide-react';
 import type { Order } from '../../../types';
-import { operationalStage } from '../../../services/fulfillment';
-
+import { requestProgress } from '../model/requestPresentation';
+export {
+  getMilestoneIndex,
+  isPendingPaymentOrConfirmation,
+  isOrderClosed,
+} from '../model/orderDisplay';
 export interface MilestoneStep {
   id: string;
   label: string;
   description: string;
 }
-
 export const MILESTONES: MilestoneStep[] = [
-  { id: 'confirmation', label: 'Confirmación', description: 'Validación de pago y solicitud' },
-  { id: 'picked_up', label: 'Recogido', description: 'Prendas retiradas del domicilio' },
-  { id: 'in_facility', label: 'En planta', description: 'Inspección, lavado y control' },
-  { id: 'ready', label: 'Listo', description: 'Listo para despacho y entrega' },
-  { id: 'delivered', label: 'Entregado', description: 'Entregado al cliente' },
+  {
+    id: 'confirmation',
+    label: 'Confirmación',
+    description: 'Validación de pago y solicitud',
+  },
+  {
+    id: 'picked_up',
+    label: 'Recogida',
+    description: 'Recogida y traslado a la sede',
+  },
+  {
+    id: 'in_facility',
+    label: 'En planta',
+    description: 'Inspección, lavado y control',
+  },
+  { id: 'ready', label: 'Listo', description: 'Despacho o retiro en sede' },
+  {
+    id: 'delivered',
+    label: 'Entregado',
+    description: 'Entrega y cierre de la solicitud',
+  },
 ];
-
-import {
-  getMilestoneIndex,
-  isOrderClosed,
-  isPendingPaymentOrConfirmation,
-} from '../model/orderDisplay';
-
-export { getMilestoneIndex, isPendingPaymentOrConfirmation, isOrderClosed };
-
-export const GlobalProgressStepper: React.FC<{ order: Order }> = ({ order }) => {
-  const stage = operationalStage(order);
-  const currentIndex = getMilestoneIndex(stage);
-  const isClosed = isOrderClosed(order);
-  const isHeld =
-    stage === 'QUARANTINE' ||
-    stage === 'INCIDENT' ||
-    Boolean(order.quarantineReason) ||
-    Boolean(order.intakeHold && !order.intakeHold.resolvedAt);
-
-  const pendingConfirmation = isPendingPaymentOrConfirmation(order);
-
+export function GlobalProgressStepper({
+  order,
+  requiresReschedule = false,
+}: {
+  order: Order;
+  requiresReschedule?: boolean;
+}) {
+  const { index, cancelled, held, closed } = requestProgress(order);
+  const blocked =
+    held || requiresReschedule || order.pricing?.paymentStatus === 'PENDING';
+  const context = cancelled
+    ? 'Solicitud cancelada. El historial se conserva.'
+    : requiresReschedule
+      ? 'Reprogramación requerida antes de continuar.'
+      : held
+        ? 'La solicitud requiere revisión.'
+        : index === 0
+          ? 'Pendiente de pago o validación.'
+          : index === 1 && !order.pickup.driverId
+            ? 'Recogida pendiente de asignación.'
+            : closed
+              ? 'Solicitud finalizada.'
+              : index === null
+                ? 'Consulta el historial para conocer la etapa anterior.'
+                : MILESTONES[index].description;
   return (
-    <div className="w-full bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs">
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="text-sm font-bold text-ink">
-          Progreso Global de la Solicitud
+    <section
+      aria-label="Progreso global"
+      className="detail-progress rounded-xl border border-slate-200 bg-white p-4"
+    >
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-ink">
+          Progreso de la solicitud
         </h2>
-        {isHeld && !isClosed && (
-          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200">
-            <AlertTriangle className="w-3.5 h-3.5" />
-            <span>Atención requerida</span>
-          </span>
-        )}
+        <span className="text-xs text-subtle">
+          {cancelled
+            ? 'Cancelada'
+            : index === null
+              ? 'En revisión'
+              : closed
+                ? 'Finalizada'
+                : `Etapa ${index + 1} de 5`}
+        </span>
       </div>
-
-      <div role="region" aria-label="Progreso global" className="relative">
-        <ol className="grid grid-cols-5 gap-2 sm:gap-4">
-          {MILESTONES.map((step, index) => {
-            const isStep0Waiting = index === 0 && pendingConfirmation;
-            const isCompleted =
-              isClosed
-                ? true
-                : index === 0
-                  ? !pendingConfirmation && currentIndex >= 0
-                  : index < currentIndex;
-            const isCurrent =
-              !isClosed &&
-              !isStep0Waiting &&
-              (index === 0
-                ? false
-                : currentIndex === 0
-                  ? index === 1
-                  : index === currentIndex);
-
-            const stepDescription =
-              index === 0
-                ? isStep0Waiting
-                  ? 'En espera de pago / validación'
-                  : 'Solicitud confirmada'
-                : step.description;
-
-            return (
-              <li
-                key={step.id}
-                className="relative flex flex-col items-center text-center group"
-                aria-current={isCurrent || isStep0Waiting ? 'step' : undefined}
+      <ol className="grid grid-cols-5 gap-1 sm:gap-3">
+        {MILESTONES.map((step, i) => {
+          const complete =
+            !cancelled && (closed || (index !== null && i < index));
+          const current = !cancelled && !closed && index === i;
+          return (
+            <li
+              key={step.id}
+              aria-current={current ? 'step' : undefined}
+              className="relative min-w-0 text-center"
+              title={step.description}
+            >
+              {i < 4 && (
+                <span
+                  aria-hidden
+                  className={`absolute left-1/2 top-3 w-full border-t-2 ${complete ? 'border-emerald-400' : 'border-slate-200'}`}
+                />
+              )}
+              <span
+                className={`relative mx-auto flex size-6 items-center justify-center rounded-full text-[11px] font-semibold ${complete ? 'bg-emerald-600 text-white' : current ? (blocked ? 'bg-amber-100 text-amber-900 ring-1 ring-amber-300' : 'bg-primary text-white') : 'border border-slate-200 bg-slate-50 text-slate-400'}`}
               >
-                {/* Connecting Line between steps */}
-                {index < MILESTONES.length - 1 && (
-                  <div
-                    className={`absolute top-4 left-1/2 w-full h-0.5 -z-0 transition-colors ${
-                      isClosed || (index === 0 && !pendingConfirmation) || index < currentIndex
-                        ? 'bg-emerald-500'
-                        : 'bg-slate-200'
-                    }`}
-                    style={{ zIndex: 0 }}
-                  />
-                )}
-
-                {/* Step Circle Indicator */}
-                <div
-                  className={`relative z-10 w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all ${
-                    isCompleted
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : isStep0Waiting
-                        ? 'bg-amber-500 text-white ring-4 ring-amber-100'
-                        : isCurrent
-                          ? isHeld
-                            ? 'bg-amber-500 text-white ring-4 ring-amber-100'
-                            : 'bg-primary text-white ring-4 ring-sky-100'
-                          : 'bg-slate-100 text-slate-500 border border-slate-200'
-                  }`}
-                >
-                  {isCompleted ? (
-                    <Check className="w-4 h-4 stroke-[2.5]" />
-                  ) : isStep0Waiting ? (
-                    <Clock className="w-4 h-4" />
-                  ) : isCurrent ? (
-                    isHeld ? (
-                      <AlertTriangle className="w-4 h-4" />
-                    ) : (
-                      <Clock className="w-4 h-4" />
-                    )
+                {complete ? (
+                  <Check size={13} aria-hidden />
+                ) : current ? (
+                  blocked ? (
+                    <AlertTriangle size={13} aria-hidden />
                   ) : (
-                    <span>{index + 1}</span>
-                  )}
-                </div>
-
-                {/* Step Labels */}
-                <div className="mt-2 w-full">
-                  <span
-                    className={`block text-xs truncate ${
-                      isStep0Waiting
-                        ? 'font-bold text-amber-900'
-                        : isCurrent
-                          ? isHeld
-                            ? 'font-bold text-amber-900'
-                            : 'font-bold text-primary'
-                          : isCompleted
-                            ? 'font-semibold text-slate-800'
-                            : 'text-slate-500'
-                    }`}
-                  >
-                    {step.label}
-                  </span>
-                  <span
-                    title={stepDescription}
-                    className={`hidden md:block text-xs truncate mt-0.5 ${
-                      isStep0Waiting ? 'text-amber-700 font-medium' : 'text-slate-500'
-                    }`}
-                  >
-                    {stepDescription}
-                  </span>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-      </div>
-    </div>
+                    <Clock size={13} aria-hidden />
+                  )
+                ) : (
+                  i + 1
+                )}
+              </span>
+              <span
+                className={`mt-1.5 block text-[11px] sm:text-xs ${current ? 'font-semibold text-ink' : 'text-subtle'}`}
+              >
+                {step.label}
+              </span>
+              <span className="sr-only">
+                {complete
+                  ? 'Completada'
+                  : current
+                    ? blocked
+                      ? 'Actual, requiere atención'
+                      : 'Actual'
+                    : cancelled
+                      ? 'Sin completar por cancelación'
+                      : 'Pendiente'}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <p
+        className={`mt-3 text-xs ${blocked && !cancelled ? 'text-amber-800' : 'text-subtle'}`}
+      >
+        {context}
+      </p>
+    </section>
   );
-};
+}

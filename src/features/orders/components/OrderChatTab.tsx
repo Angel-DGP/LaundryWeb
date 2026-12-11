@@ -9,6 +9,7 @@ import {
 } from '../../../services/api/chatApi';
 import { adminSocketService } from '../../../services/realtime/adminSocketService';
 import { useApp } from '../../../context/AppContext';
+import { AGENDA_TIMEZONE } from '../../../services/api/slotsApi';
 
 const ROLE_LABELS: Record<ChatSenderRole, string> = {
   CLIENT: 'Cliente',
@@ -17,18 +18,14 @@ const ROLE_LABELS: Record<ChatSenderRole, string> = {
   ADMIN: 'Administrador',
 };
 
-const ROLE_TONES: Record<ChatSenderRole, string> = {
-  CLIENT: 'bg-sky-100 text-sky-800 border-sky-200',
-  DRIVER: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-  SUPERVISOR: 'bg-amber-100 text-amber-800 border-amber-200',
-  ADMIN: 'bg-indigo-100 text-indigo-800 border-indigo-200',
-};
-
 interface OrderChatTabProps {
   orderId: string;
   orderStatus: string;
   currentUserId: string;
   onUnreadReset?: () => void;
+  requestLabel?: string;
+  customerName?: string;
+  timezone?: string;
 }
 
 export const OrderChatTab: React.FC<OrderChatTabProps> = ({
@@ -36,6 +33,9 @@ export const OrderChatTab: React.FC<OrderChatTabProps> = ({
   orderStatus,
   currentUserId,
   onUnreadReset,
+  requestLabel,
+  customerName,
+  timezone = AGENDA_TIMEZONE,
 }) => {
   const { showToast } = useApp();
   const [messages, setMessages] = useState<BackendChatMessage[]>([]);
@@ -96,7 +96,11 @@ export const OrderChatTab: React.FC<OrderChatTabProps> = ({
   }, [orderId, onUnreadReset]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+    endRef.current?.scrollIntoView({
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? 'auto'
+        : 'smooth',
+    });
   }, [messages.length]);
 
   const handleSend = async (e?: React.FormEvent) => {
@@ -121,7 +125,7 @@ export const OrderChatTab: React.FC<OrderChatTabProps> = ({
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden flex flex-col min-h-[460px] max-h-[680px]">
+    <div className="detail-chat bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 bg-slate-50/60">
         <div className="flex items-center gap-2.5">
           <div className="flex size-9 items-center justify-center rounded-xl bg-sky-50 text-sky-700 border border-sky-200/70">
@@ -129,10 +133,11 @@ export const OrderChatTab: React.FC<OrderChatTabProps> = ({
           </div>
           <div>
             <h3 className="text-sm font-bold text-slate-900">
-              Chat del pedido (Cliente, Chofer y Soporte)
+              Conversación · {requestLabel || 'Solicitud'}
             </h3>
             <p className="text-xs text-slate-500">
-              Hilo unificado en tiempo real respaldado en el servidor.
+              {customerName ? `${customerName} · ` : ''}Cliente, chofer y
+              soporte
             </p>
           </div>
         </div>
@@ -149,7 +154,7 @@ export const OrderChatTab: React.FC<OrderChatTabProps> = ({
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-[#F7F9FC]">
+      <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 bg-slate-50">
         {loading && messages.length === 0 && (
           <div className="flex items-center justify-center py-12 text-xs text-slate-500 gap-2">
             <LoaderCircle className="w-4 h-4 animate-spin text-primary" />
@@ -179,54 +184,74 @@ export const OrderChatTab: React.FC<OrderChatTabProps> = ({
           </div>
         )}
 
-        {messages.map((msg) => {
+        {messages.map((msg, index) => {
           const mine = msg.senderId === currentUserId;
           const timeText = new Date(msg.createdAt).toLocaleString('es-EC', {
-            day: '2-digit',
-            month: 'short',
+            timeZone: timezone,
             hour: '2-digit',
             minute: '2-digit',
           });
+          const day = new Date(msg.createdAt).toLocaleDateString('es-EC', {
+            timeZone: timezone,
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+          });
+          const previousDay =
+            index > 0
+              ? new Date(messages[index - 1].createdAt).toLocaleDateString(
+                  'es-EC',
+                  {
+                    timeZone: timezone,
+                    day: 'numeric',
+                    month: 'long',
+                    year: 'numeric',
+                  },
+                )
+              : '';
           return (
-            <div
-              key={msg.id}
-              className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}
-            >
+            <React.Fragment key={msg.id}>
+              {day !== previousDay && (
+                <p className="py-1 text-center text-xs text-subtle">{day}</p>
+              )}
               <div
-                className={`max-w-[82%] rounded-2xl px-4 py-3 text-xs shadow-2xs border ${
-                  mine
-                    ? 'bg-[#0F4C81] text-white border-[#0F4C81]'
-                    : 'bg-white text-slate-800 border-slate-200/80'
-                }`}
+                key={msg.id}
+                className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}
               >
-                <div className="flex items-center gap-2 mb-1">
-                  <span
-                    className={`font-bold ${mine ? 'text-sky-100' : 'text-slate-900'}`}
-                  >
-                    {mine ? 'Tú' : msg.senderName}
-                  </span>
-                  <span
-                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
-                      mine
-                        ? 'bg-white/15 text-white border-white/25'
-                        : ROLE_TONES[msg.senderRole] ?? 'bg-slate-100 text-slate-700 border-slate-200'
-                    }`}
-                  >
-                    {ROLE_LABELS[msg.senderRole] ?? msg.senderRole}
-                  </span>
-                </div>
-                <p className="whitespace-pre-wrap leading-relaxed text-[13px]">
-                  {msg.text}
-                </p>
-                <p
-                  className={`mt-1.5 text-[10px] font-mono ${
-                    mine ? 'text-sky-200 text-right' : 'text-slate-400'
+                <div
+                  className={`max-w-[82%] rounded-2xl px-4 py-3 text-xs shadow-2xs border ${
+                    mine
+                      ? 'bg-primary text-white border-primary'
+                      : 'bg-white text-slate-800 border-slate-200/80'
                   }`}
                 >
-                  {timeText}
-                </p>
+                  <div className="flex items-center gap-2 mb-1">
+                    <span
+                      className={`font-bold ${mine ? 'text-sky-100' : 'text-slate-900'}`}
+                    >
+                      {mine ? 'Tú' : msg.senderName}
+                    </span>
+                    <span
+                      className={`text-[11px] ${
+                        mine ? 'text-white/80' : 'text-subtle'
+                      }`}
+                    >
+                      {ROLE_LABELS[msg.senderRole] ?? msg.senderRole}
+                    </span>
+                  </div>
+                  <p className="whitespace-pre-wrap leading-relaxed text-[13px]">
+                    {msg.text}
+                  </p>
+                  <p
+                    className={`mt-1.5 text-[10px] font-mono ${
+                      mine ? 'text-sky-200 text-right' : 'text-slate-400'
+                    }`}
+                  >
+                    {timeText}
+                  </p>
+                </div>
               </div>
-            </div>
+            </React.Fragment>
           );
         })}
         <div ref={endRef} />
@@ -234,7 +259,9 @@ export const OrderChatTab: React.FC<OrderChatTabProps> = ({
 
       {isClosed ? (
         <div className="border-t border-slate-200 bg-slate-50 px-5 py-3.5 text-center text-xs font-medium text-slate-500">
-          El pedido está {orderStatus === 'COMPLETED' ? 'completado' : 'cancelado'}; el hilo de mensajes quedó cerrado.
+          El pedido está{' '}
+          {orderStatus === 'COMPLETED' ? 'completado' : 'cancelado'}; el hilo de
+          mensajes quedó cerrado.
         </div>
       ) : (
         <form
@@ -254,12 +281,12 @@ export const OrderChatTab: React.FC<OrderChatTabProps> = ({
                 void handleSend();
               }
             }}
-            className="flex-1 resize-none rounded-xl border border-slate-300 bg-[#F7F9FC] px-3.5 py-2.5 text-xs text-slate-900 focus:border-primary focus:outline-none"
+            className="min-w-0 flex-1 resize-none rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
           />
           <button
             type="submit"
             disabled={sending || !draft.trim()}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#0F4C81] hover:bg-[#0A3660] px-4 py-2.5 text-xs font-bold text-white shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-xl bg-primary hover:bg-primary-hover px-4 py-2.5 text-xs font-semibold text-white transition-colors cursor-pointer disabled:opacity-50"
           >
             <Send className="w-3.5 h-3.5" />
             <span>{sending ? 'Enviando...' : 'Enviar'}</span>

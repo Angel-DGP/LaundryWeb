@@ -1,0 +1,243 @@
+.request-detail {
+  container-type: inline-size;
+  min-width: 0;
+}
+.request-detail > * + * {
+  margin-top: 1rem;
+}
+.request-detail .detail-header {
+  margin-bottom: 0;
+}
+.request-detail .detail-header > div {
+  margin-bottom: 0;
+}
+.request-detail .detail-header > nav {
+  margin-bottom: 0.5rem;
+}
+.request-detail .detail-header > div {
+  gap: 0.5rem;
+}
+.request-detail .detail-header [class*='inline-flex flex-col'] {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+}
+.request-detail .detail-header .animate-pulse {
+  animation: none;
+}
+.request-detail [data-sticky-tabs] {
+  margin-top: 0.75rem;
+  padding-top: 0;
+}
+.request-detail [role='tab'] {
+  padding: 0.75rem 0.875rem;
+  font-size: 0.8125rem;
+}
+.request-detail [role='tabpanel'] {
+  min-width: 0;
+}
+.request-detail .detail-operation-grid,
+.request-detail .detail-commerce-grid {
+  display: grid;
+  gap: 1rem;
+  align-items: start;
+}
+.request-detail .detail-operation-main,
+.request-detail .detail-operation-aside {
+  display: contents;
+}
+.request-detail .detail-operation-grid > div > * {
+  margin-top: 0;
+}
+.request-detail .detail-state-panel {
+  padding: 1.25rem;
+  box-shadow: none;
+}
+.request-detail .detail-state-panel > div:first-child {
+  border: 0;
+  padding-bottom: 0;
+}
+.request-detail .detail-state-panel > div:first-child > span {
+  border: 0;
+  padding: 0;
+  background: none;
+  font-weight: 400;
+}
+.request-detail .detail-request-summary {
+  padding: 1.25rem;
+  box-shadow: none;
+}
+.request-detail .detail-latest-activity {
+  padding: 1rem 1.25rem;
+  box-shadow: none;
+}
+.request-detail .detail-latest-activity > div:nth-child(2) {
+  border: 0;
+  background: none;
+  padding: 0;
+}
+.request-detail .detail-commerce-grid > section {
+  padding: 1.25rem;
+  box-shadow: none;
+}
+.request-detail .commerce-finances {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border: 1px solid var(--color-slate-200);
+  border-radius: 0.75rem;
+  background: white;
+  overflow: hidden;
+}
+.request-detail .commerce-finances > section {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 1.25rem;
+}
+.request-detail .commerce-finances > section + section {
+  border-top: 1px solid var(--color-slate-100);
+}
+.request-detail .commerce-finances > section > div {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+}
+.request-detail .commerce-finances .detail-total-row {
+  font-size: 1rem;
+}
+.request-detail .commerce-finances .detail-total-row span:last-child { font-size: 1.5rem; }
+.request-detail .commerce-customer [class*='text-teal-800'] {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-weight: 400;
+  color: var(--color-slate-500);
+}
+.request-detail .commerce-customer p,
+.request-detail .commerce-customer span {
+  overflow-wrap: anywhere;
+}
+.request-detail .detail-items-table {
+  overflow-x: auto;
+}
+.request-detail .detail-payment-alert {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  background: white;
+  padding: 1rem;
+  box-shadow: none;
+}
+.request-detail .detail-payment-alert > div {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.request-detail .detail-payment-alert > p {
+  flex: 1 1 20rem;
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--color-slate-600);
+}
+.request-detail .detail-payment-alert h2 {
+  color: var(--color-slate-900);
+}
+.request-detail .detail-payment-alert > div:first-child > span {
+  border: 0;
+  padding: 0;
+  background: none;
+  font-weight: 400;
+}
+.request-detail .detail-logistics-grid {
+  display: grid;
+  gap: 1rem;
+  align-items: start;
+}
+.request-detail .detail-logistics-selector {
+  border: 0;
+  background: var(--color-slate-100);
+  padding: 0.25rem;
+  border-radius: 0.75rem;
+}
+.request-detail
+  .detail-logistics-selector
+  button
+  > span:last-child:not(:first-of-type) {
+  display: none;
+}
+.request-detail .detail-logistics-selector button {
+  box-shadow: none;
+  min-height: 2.5rem;
+}
+.request-detail .detail-logistics-grid section {
+  box-shadow: none;
+  border-radius: 0.75rem;
+}
+.request-detail .detail-logistics-grid section > div:first-child {
+  padding-bottom: 0.75rem;
+}
+.request-detail .detail-chat {
+  height: min(38rem, 70dvh);
+  min-height: 24rem;
+  box-shadow: none;
+}
+.request-detail .detail-chat p {
+  overflow-wrap: anywhere;
+}
+.request-detail .detail-activity-grid {
+  display: grid;
+  gap: 1rem;
+  align-items: start;
+}
+@container (min-width: 850px) {
+  .request-detail .detail-operation-grid {
+    grid-template-columns: minmax(0, 1.85fr) minmax(16rem, 1fr);
+  }
+  .request-detail .detail-operation-main > *,
+  .request-detail .detail-latest-activity {
+    grid-column: 1;
+  }
+  .request-detail .detail-request-summary {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .request-detail .detail-commerce-grid {
+    grid-template-columns: minmax(0, 1.85fr) minmax(17rem, 1fr);
+    grid-template-areas: 'customer finances' 'items finances';
+  }
+  .request-detail .commerce-customer {
+    grid-area: customer;
+  }
+  .request-detail .commerce-items {
+    grid-area: items;
+  }
+  .request-detail .commerce-finances {
+    grid-area: finances;
+  }
+  .request-detail .detail-logistics-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  }
+  .request-detail .detail-activity-grid {
+    grid-template-columns: minmax(0, 1.75fr) minmax(16rem, 1fr);
+  }
+}
+@container (max-width: 849px) {
+  .request-detail .detail-operation-grid > div > *,
+  .request-detail .detail-logistics-grid > div {
+    grid-column: auto;
+  }
+  .request-detail .detail-logistics-grid > div {
+    min-width: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .request-detail *,
+  .request-detail *::before,
+  .request-detail *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

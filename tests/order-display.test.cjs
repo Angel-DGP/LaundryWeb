@@ -41,6 +41,21 @@ const raw = (status, mode = 'HOME_HOME', extra = {}) => ({
 });
 const order = (status, mode, extra) => mapBackendOrderToOrder(raw(status, mode, extra));
 
+test('el detalle respeta listas vacías y los impuestos y saldos reales sin recuperar registros antiguos', () => {
+  const previous = order('CONFIRMED');
+  previous.items = [{ id: 'old-item', quantity: 8, unitPrice: 15, name: 'Prenda antigua' }];
+  previous.timeline = [{ id: 'old-event', status: 'CONFIRMED', label: 'Evento antiguo' }];
+  const current = mapBackendOrderToOrder(raw('CONFIRMED', 'HOME_HOME', {
+    items: [], events: [], itemsSubtotal: '10.50', tax: '1.26', amountPaid: '2.00', amountDue: '9.76', total: '11.76',
+  }), previous);
+  assert.deepEqual(current.items, []);
+  assert.deepEqual(current.timeline, []);
+  assert.equal(current.pricing.taxAmount, 1.26);
+  assert.equal(current.pricing.amountPaid, 2);
+  assert.equal(current.pricing.amountDue, 9.76);
+  assert.equal(current.pricing.total, 11.76);
+});
+
 test('lista para retiro en sede se muestra como "Listo para retiro", no como entrega que espera chofer', () => {
   assert.equal(orderDisplayStage(order('READY_FOR_PICKUP', 'HOME_STORE')), 'READY');
   assert.equal(orderDisplayStage(order('READY_FOR_DELIVERY', 'HOME_HOME')), 'DELIVERY_SCHEDULED');
