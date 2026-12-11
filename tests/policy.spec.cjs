@@ -498,6 +498,7 @@ test('primera política: mantiene opcionales vacíos y valida la zona horaria', 
   expect(state.posts[0]).toEqual({
     timezone: 'America/Guayaquil',
     reason: 'Inicio de operación',
+    requireRescheduleExpiredSlots: true,
     taxRate: 0.15,
     taxIncluded: false,
     blockNewOrdersOnCharges: false,
@@ -616,10 +617,10 @@ test('el límite de chofer se agrupa con su interruptor y el ejemplo de puntos s
   const example = panel(page).getByLabel('Ejemplo de acumulación', {
     exact: true,
   });
-  await panel(page).getByLabel('Puntos por cada $1', { exact: true }).fill('1.5');
+  await panel(page).getByLabel('Puntos a acumular', { exact: true }).fill('1.5');
   await expect(example).toContainText('30 puntos');
   await expect(example).toContainText('ilustrativa');
-  await panel(page).getByLabel('Puntos por cada $1', { exact: true }).fill('');
+  await panel(page).getByLabel('Puntos a acumular', { exact: true }).fill('');
   await expect(example).toHaveCount(0);
   expect(state.posts).toEqual([]);
 });

@@ -99,6 +99,12 @@ export interface BackendOrderEvent {
 }
 
 export interface BackendOrderDetail {
+  scheduling?: {
+    requiresReschedule: boolean;
+    expiredLegs: ('INBOUND' | 'OUTBOUND')[];
+    timezone: string;
+    cutoffMinutes: number | null;
+  };
   id: string;
   number: number;
   customerId: string;

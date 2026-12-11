@@ -120,10 +120,12 @@ test('los valores de revisión y equivalencias no mutan el borrador', () => {
   assert.equal(durationLabel(''), '');
 });
 test('el ejemplo de puntos redondea hacia abajo como el servidor y se omite si la tasa no es válida', () => {
-  assert.deepEqual(loyaltyExample('1'), { amount: 20, points: 20 });
-  assert.deepEqual(loyaltyExample('1.5'), { amount: 20, points: 30 });
-  assert.deepEqual(loyaltyExample('0.33'), { amount: 20, points: 6 });
-  assert.deepEqual(loyaltyExample('0.04'), { amount: 20, points: 0 });
+  assert.deepEqual(loyaltyExample('1', '1'), { amount: 20, points: 20 });
+  assert.deepEqual(loyaltyExample('1.5', '1'), { amount: 20, points: 30 });
+  assert.deepEqual(loyaltyExample('0.33', '1'), { amount: 20, points: 6 });
+  assert.deepEqual(loyaltyExample('0.04', '1'), { amount: 20, points: 0 });
+  assert.deepEqual(loyaltyExample('10', '5'), { amount: 20, points: 40 });
+  for (const base of ['', '0', '-5', 'abc', '0.001']) assert.equal(loyaltyExample('10', base), null);
   for (const raw of ['', '0', '-1', 'abc', '1.234'])
-    assert.equal(loyaltyExample(raw), null);
+    assert.equal(loyaltyExample(raw, '1'), null);
 });

@@ -1,0 +1,25 @@
+const { test, expect } = require('./support/fixtures.cjs');
+const { mockPolicyApi } = require('./support/policyFixture.cjs');
+test('configura puntos e importe USD, revisa ambos y publica sus valores reales', async ({ page }) => {
+  const state = await mockPolicyApi(page);
+  await page.goto('/settings');
+  const panel = page.getByRole('region', { name: 'Políticas globales del sistema', exact: true });
+  await panel.getByRole('navigation', { name: 'Categorías de configuración' }).getByRole('button', { name: /^Billetera y fidelización/ }).click();
+  await expect(panel.getByLabel('Por cada importe de', { exact: true })).toHaveValue('1.00');
+  await panel.getByLabel('Puntos a acumular', { exact: true }).fill('10');
+  await panel.getByLabel('Por cada importe de', { exact: true }).fill('0');
+  await panel.getByRole('button', { name: 'Revisar cambios', exact: true }).click();
+  await expect(panel.getByText('El importe debe ser de al menos $0.01.')).toBeVisible();
+  expect(state.posts).toHaveLength(0);
+  await panel.getByLabel('Por cada importe de', { exact: true }).fill('5');
+  await expect(panel.getByLabel('Ejemplo de acumulación')).toContainText('40 puntos');
+  await panel.getByRole('button', { name: 'Revisar cambios', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Publicar configuración', exact: true });
+  await expect(dialog.getByRole('table')).toContainText('Puntos a acumular');
+  await expect(dialog.getByRole('table')).toContainText('Por cada importe de');
+  await dialog.getByLabel('Motivo del cambio', { exact: true }).fill('Diez puntos por cada cinco dólares');
+  await dialog.getByRole('button', { name: 'Confirmar publicación' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(state.posts[0]).toMatchObject({ pointsPerCurrencyUnit: 10, pointsCurrencyAmount: 5 });
+  await expect(panel.getByLabel('Por cada importe de', { exact: true })).toHaveValue('5.00');
+});

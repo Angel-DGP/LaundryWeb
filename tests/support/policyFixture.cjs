@@ -20,12 +20,14 @@ const basePolicy = {
   handoffMaxAttempts: 3,
   handoffTtlMinutes: 60,
   pointsPerCurrencyUnit: '1.00',
+  pointsCurrencyAmount: '1.00',
   walletTopUpMin: '5.00',
   walletTopUpMax: '500.00',
   blockNewOrdersOnCharges: false,
   enforceDriverLimit: false,
   driverMayReorder: false,
   requireStorePickupSlot: false,
+  requireRescheduleExpiredSlots: true,
 };
 async function mockPolicyApi(page, options = {}) {
   const cors = { 'access-control-allow-origin': '*' };
@@ -110,6 +112,7 @@ async function mockPolicyApi(page, options = {}) {
     const created = {
       ...optional,
       kycMaxResubmissions: 3,
+      pointsCurrencyAmount: 1,
       ...body,
       id: `p${version}`,
       version,

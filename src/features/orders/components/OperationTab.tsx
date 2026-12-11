@@ -29,6 +29,7 @@ import type { HandoffType } from '../../../services/api/handoffsApi';
 import { DispatchCustodyPanel } from '../DispatchCustodyPanel';
 import type { PlantOrder } from '../../../services/api/plantApi';
 import { FailedPickupPanel } from '../FailedPickupPanel';
+import { ExpiredSchedulePanel } from '../ExpiredSchedulePanel';
 
 interface OperationTabProps {
   order: Order;
@@ -266,6 +267,7 @@ export const OperationTab: React.FC<OperationTabProps> = ({
       )}
 
       {/* Active Incidents Alert Banner */}
+      {serverOrder && <ExpiredSchedulePanel order={serverOrder} onChanged={() => refreshFromServer()} />}
       {hasActiveIncidents && (
         <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-between text-xs text-rose-900">
           <div className="flex items-center gap-2.5">

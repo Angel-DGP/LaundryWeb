@@ -28,7 +28,46 @@ async function mockOrder(page, status, extra = {}) {
     if (req.method() !== 'GET') return route.abort('internetdisconnected');
     return json(route, 200, []);
   });
+  return order;
 }
+
+test('reprograma una franja vencida con cupos del servidor y conserva el pago', async ({ page }) => {
+  const order = await mockOrder(page, 'READY_FOR_DELIVERY', {
+    scheduling: { requiresReschedule: true, expiredLegs: ['OUTBOUND'], timezone: 'America/Guayaquil', cutoffMinutes: 120 },
+    legs: [{ id: 'outbound', kind: 'OUTBOUND', method: 'DRIVER', status: 'SCHEDULED', slotId: 'old', scheduledDate: '2000-01-01', addressText: 'Dirección', latitude: 0, longitude: 0,
+      slot: { id: 'old', date: '2000-01-01', startTime: '10:00', endTime: '12:00', capacity: 2, reservedCount: 1 } }],
+  });
+  const posts = [];
+  await page.route(/\/api\/v1\/slots\?/, route => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: preflight });
+    const from = new URL(route.request().url()).searchParams.get('from');
+    const date = new Date(`${from}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + 2);
+    const slot = { id: 'new-slot', date: date.toISOString().slice(0, 10), startTime: '10:00', endTime: '12:00', capacity: 2, reservedCount: 0, active: true };
+    return json(route, 200, [slot, { ...slot, id: 'full-slot', reservedCount: 2 }]);
+  });
+  await page.route(`**/api/v1/orders/${ORDER}/reschedule`, route => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: preflight });
+    posts.push(route.request().postDataJSON());
+    order.version++;
+    order.legs[0].slotId = 'new-slot';
+    order.scheduling = { ...order.scheduling, requiresReschedule: false, expiredLegs: [] };
+    return json(route, 200, order);
+  });
+  await page.goto(`/operations/orders/${ORDER}`);
+  const panel = page.getByRole('region', { name: 'Horario vencido', exact: true });
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText('El pago se conserva y puede verificarse.');
+  await expect(panel.getByRole('combobox')).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Reprogramar entrega', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Reprogramar entrega', exact: true });
+  await dialog.getByRole('radio', { name: '10:00 – 12:00, 2 cupos disponibles', exact: true }).check();
+  await expect(dialog.getByRole('radio', { name: '10:00 – 12:00, 0 cupos disponibles', exact: true })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Confirmar reprogramación', exact: true }).click();
+  await expect(panel).toHaveCount(0);
+  expect(posts).toEqual([{ expectedVersion: 5, leg: 'OUTBOUND', slotId: 'new-slot' }]);
+  expect(order.paymentStatus).toBe('PAID');
+});
 
 test('en etapas del chofer el detalle solo informa y no hay cambio de estado local', async ({ page }) => {
   await mockOrder(page, 'HEADING_TO_PICKUP');
@@ -63,9 +102,7 @@ test('la agenda en Logística es de solo lectura: no hay reprogramación local',
   await page.goto(`/operations/orders/${ORDER}`);
   await expect(page.getByRole('heading', { name: 'Recogida pendiente de asignación' })).toBeVisible();
   await page.getByRole('tab', { name: 'Logística' }).click();
-  const agenda = page.getByRole('region', { name: 'Agenda y horarios' });
-  await expect(agenda).toBeVisible();
-  await expect(agenda.getByText('La reprogramación por el personal aún no está disponible.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Logística de Recogida', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /Reprogramar fecha/ })).toHaveCount(0);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
