@@ -21,14 +21,28 @@ import {
 } from 'lucide-react';
 import type { Order } from '../../../types';
 import { operationalStage } from '../../../services/fulfillment';
-import { paymentMethodLabel, type BackendOrderDetail } from '../../../services/api/ordersApi';
-import { PlantProgress, plantPhase, AFTER_PLANT, BEFORE_PLANT } from '../../plant/plantProgress';
-import { canAssignPickup } from '../model/orderDisplay';
+import {
+  paymentMethodLabel,
+  type BackendOrderDetail,
+} from '../../../services/api/ordersApi';
+import {
+  PlantProgress,
+  plantPhase,
+  AFTER_PLANT,
+  BEFORE_PLANT,
+} from '../../plant/plantProgress';
+import { canAssignPickup, formatActor } from '../model/orderDisplay';
 import { FacilityReceptionPanel } from '../FacilityReceptionPanel';
 import type { HandoffType } from '../../../services/api/handoffsApi';
 import { DispatchCustodyPanel } from '../DispatchCustodyPanel';
 import type { PlantOrder } from '../../../services/api/plantApi';
 import { FailedPickupPanel } from '../FailedPickupPanel';
+import { ExpiredSchedulePanel } from '../ExpiredSchedulePanel';
+import {
+  serviceQuantity,
+  presentEventLabel,
+  eventTime,
+} from '../model/requestPresentation';
 
 interface OperationTabProps {
   order: Order;
@@ -72,21 +86,27 @@ export const OperationTab: React.FC<OperationTabProps> = ({
   );
   const isPerWeight = order.pricing?.pricingModel === 'PER_WEIGHT';
   const latestEvent = order.timeline[order.timeline.length - 1];
+  const latestActor = latestEvent
+    ? formatActor(latestEvent.userName, latestEvent.userRole)
+    : null;
 
   // Determine stage title, description, and primary CTA
   let stageTitle = 'Estado de la solicitud';
-  let stageDescription = 'Gestión del ciclo de vida y estado actual de la orden.';
+  let stageDescription =
+    'Gestión del ciclo de vida y estado actual de la orden.';
   let primaryCTA: React.ReactNode = null;
 
   // Transferencia pendiente según el servidor. El pago se confirma solo en la pestaña Pedido
   // (decisión P-3): aquí solo se avisa y se lleva hasta allí.
   const isTransferPending =
-    order.pricing?.paymentMethod === 'TRANSFERENCIA' && order.pricing?.paymentStatus !== 'PAID';
+    order.pricing?.paymentMethod === 'TRANSFERENCIA' &&
+    order.pricing?.paymentStatus !== 'PAID';
 
   // Aquí solo quedan las acciones que el personal hace contra el servidor sin evidencia extra
   // (asignar chofer, retener). Lo que confirma el chofer ocurre en su app; la custodia, el
   // proceso en planta y el cierre tienen su panel propio debajo. Nada se avanza en local.
-  const byDriver = 'Lo registra el chofer desde su app; aquí se actualiza solo.';
+  const byDriver =
+    'Lo registra el chofer desde su app; aquí se actualiza solo.';
   switch (stage) {
     case 'PAYMENT_PENDING':
     case 'CREATED':
@@ -118,14 +138,14 @@ export const OperationTab: React.FC<OperationTabProps> = ({
       // La recogida se asigna solo en Despacho; aquí solo se navega hasta allí.
       if (canAssignPickup(order))
         primaryCTA = (
-        <Link
-          to={dispatchHref(order.id)}
-          className="px-5 py-2.5 text-xs font-bold text-white bg-primary hover:bg-primary-hover rounded-xl shadow-xs transition-colors flex items-center gap-2"
-        >
-          <Truck className="w-4 h-4" />
-          <span>Asignar en Despacho</span>
-        </Link>
-      );
+          <Link
+            to={dispatchHref(order.id)}
+            className="px-5 py-2.5 text-xs font-bold text-white bg-primary hover:bg-primary-hover rounded-xl shadow-xs transition-colors flex items-center gap-2"
+          >
+            <Truck className="w-4 h-4" />
+            <span>Asignar en Despacho</span>
+          </Link>
+        );
       break;
 
     case 'PICKUP_ASSIGNED':
@@ -172,7 +192,10 @@ export const OperationTab: React.FC<OperationTabProps> = ({
 
     case 'IN_PROCESS':
     case 'QUALITY_CONTROL':
-      stageTitle = stage === 'IN_PROCESS' ? 'En ciclo de lavado y cuidado' : 'Control de calidad final';
+      stageTitle =
+        stage === 'IN_PROCESS'
+          ? 'En ciclo de lavado y cuidado'
+          : 'Control de calidad final';
       stageDescription =
         'El avance y la retención para revisión técnica se gestionan en Planta.';
       primaryCTA = manageInPlant;
@@ -182,20 +205,22 @@ export const OperationTab: React.FC<OperationTabProps> = ({
     case 'DELIVERY_SCHEDULED':
       if (order.fulfillment?.outbound.method === 'DRIVER') {
         stageTitle = 'Lista para despacho y entrega';
-        stageDescription = 'Prendas listas y empaquetadas. El chofer de entrega se asigna en Entregas.';
+        stageDescription =
+          'Prendas listas y empaquetadas. El chofer de entrega se asigna en Entregas.';
         // La entrega se asigna solo en Entregas; aquí solo se navega hasta allí.
         primaryCTA = (
-        <Link
-          to={deliveriesHref(order.id)}
-          className="px-5 py-2.5 text-xs font-bold text-white bg-primary hover:bg-primary-hover rounded-xl shadow-xs transition-colors flex items-center gap-2"
-        >
-          <Truck className="w-4 h-4" />
-          <span>Asignar en Entregas</span>
-        </Link>
-      );
+          <Link
+            to={deliveriesHref(order.id)}
+            className="px-5 py-2.5 text-xs font-bold text-white bg-primary hover:bg-primary-hover rounded-xl shadow-xs transition-colors flex items-center gap-2"
+          >
+            <Truck className="w-4 h-4" />
+            <span>Asignar en Entregas</span>
+          </Link>
+        );
       } else {
         stageTitle = 'Lista para retiro en sede';
-        stageDescription = 'El cliente retira en la sede mostrando su código: valídalo en el panel de retiro.';
+        stageDescription =
+          'El cliente retira en la sede mostrando su código: valídalo en el panel de retiro.';
       }
       break;
 
@@ -227,12 +252,14 @@ export const OperationTab: React.FC<OperationTabProps> = ({
 
     case 'CLOSED':
       stageTitle = 'Solicitud completada y cerrada';
-      stageDescription = 'El ciclo de servicio concluyó con éxito y sin pendientes.';
+      stageDescription =
+        'El ciclo de servicio concluyó con éxito y sin pendientes.';
       break;
 
     case 'INCIDENT':
       stageTitle = 'Retenida por incidencia';
-      stageDescription = 'La solicitud no avanza hasta resolver su incidencia; luego vuelve a la etapa en que estaba.';
+      stageDescription =
+        'La solicitud no avanza hasta resolver su incidencia; luego vuelve a la etapa en que estaba.';
       break;
 
     default:
@@ -240,18 +267,18 @@ export const OperationTab: React.FC<OperationTabProps> = ({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="detail-operation space-y-4">
       {isTransferPending && (
         <div
           role="status"
           aria-label="Transferencia pendiente"
-          className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900"
+          className="p-4 rounded-xl bg-white border border-amber-200 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-700"
         >
           <div className="flex items-center gap-2">
             <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
             <span>
-              <strong>Validación requerida:</strong> El cliente seleccionó pago por transferencia y
-              su pago está pendiente de confirmación.
+              <strong>Validación requerida:</strong> El cliente seleccionó pago
+              por transferencia y su pago está pendiente de confirmación.
             </span>
           </div>
           <button
@@ -266,12 +293,19 @@ export const OperationTab: React.FC<OperationTabProps> = ({
       )}
 
       {/* Active Incidents Alert Banner */}
+      {serverOrder && (
+        <ExpiredSchedulePanel
+          order={serverOrder}
+          onChanged={() => refreshFromServer()}
+        />
+      )}
       {hasActiveIncidents && (
         <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-between text-xs text-rose-900">
           <div className="flex items-center gap-2.5">
             <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
             <span>
-              Esta solicitud cuenta con <strong>{activeIncidentsCount} incidencia(s) activa(s)</strong>.
+              Esta solicitud cuenta con{' '}
+              <strong>{activeIncidentsCount} incidencia(s) activa(s)</strong>.
               Deberán resolverse para autorizar el cierre del pedido.
             </span>
           </div>
@@ -286,19 +320,23 @@ export const OperationTab: React.FC<OperationTabProps> = ({
       )}
 
       {/* Main 2-column layout for Operation view */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="detail-operation-grid">
         {/* Left: Current Plant Stage & Action (2 cols) */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className="detail-operation-main">
           {/* Plant Process Main Card */}
-          <section className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-5">
+          <section className="detail-state-panel bg-white rounded-xl border border-slate-200/90 p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
               <div className="flex items-center gap-2.5">
                 <div className="p-2.5 rounded-xl bg-sky-100 text-primary">
                   <Sparkles className="w-5 h-5" />
                 </div>
                 <div>
-                  <h2 className="text-base font-bold text-slate-900">{stageTitle}</h2>
-                  <p className="text-xs text-slate-500 mt-0.5">{stageDescription}</p>
+                  <h2 className="text-base font-bold text-slate-900">
+                    {stageTitle}
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {stageDescription}
+                  </p>
                 </div>
               </div>
 
@@ -311,22 +349,25 @@ export const OperationTab: React.FC<OperationTabProps> = ({
             {/* Fases de planta: solo mientras la ropa está (o quedó retenida) en planta. Antes de
                 llegar y después de salir, el progreso general ya lo muestra. */}
             {showPlantPhases && (
-            <div className="space-y-1.5 pt-1">
-              <span className="text-sm font-semibold text-slate-700 block">
-                Fases del proceso en planta
-              </span>
-              <PlantProgress order={order} />
-              <p className="text-xs text-slate-500 mt-1">
-                {isPerWeight
-                  ? 'Servicio por peso: pesaje obligatorio previo a la inspección.'
-                  : 'Servicio por prenda: no requiere pesaje inicial, ingresa directo a inspección.'}
-              </p>
-            </div>
+              <div className="space-y-1.5 pt-1">
+                <span className="text-sm font-semibold text-slate-700 block">
+                  Fases del proceso en planta
+                </span>
+                <PlantProgress order={order} />
+                <p className="text-xs text-slate-500 mt-1">
+                  {isPerWeight
+                    ? 'Servicio por peso: pesaje obligatorio previo a la inspección.'
+                    : 'Servicio por prenda: no requiere pesaje inicial, ingresa directo a inspección.'}
+                </p>
+              </div>
             )}
 
             {/* Resumen de solo lectura mientras la solicitud está en planta. */}
             {inPlant && (
-              <dl aria-label="Resumen en planta" className="grid grid-cols-2 gap-3 text-xs">
+              <dl
+                aria-label="Resumen en planta"
+                className="grid grid-cols-2 gap-3 text-xs"
+              >
                 <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
                   <dt className="text-slate-500">Importe</dt>
                   <dd className="mt-0.5 font-bold text-slate-900">
@@ -338,7 +379,9 @@ export const OperationTab: React.FC<OperationTabProps> = ({
                 <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
                   <dt className="text-slate-500">Pago</dt>
                   <dd className="mt-0.5 font-bold text-slate-900">
-                    {order.pricing?.paymentStatus === 'PAID' ? 'Pagado' : 'Pendiente'}
+                    {order.pricing?.paymentStatus === 'PAID'
+                      ? 'Pagado'
+                      : 'Pendiente'}
                   </dd>
                 </div>
               </dl>
@@ -348,7 +391,9 @@ export const OperationTab: React.FC<OperationTabProps> = ({
             {primaryCTA && (
               <div className="pt-3 border-t border-slate-100 flex items-center justify-between flex-wrap gap-3">
                 <div className="text-xs text-slate-500">
-                  <span className="font-semibold text-slate-700">Siguiente acción autorizada:</span>
+                  <span className="font-semibold text-slate-700">
+                    Siguiente acción autorizada:
+                  </span>
                 </div>
                 {primaryCTA}
               </div>
@@ -362,7 +407,9 @@ export const OperationTab: React.FC<OperationTabProps> = ({
               version={serverOrder.version}
               onStale={() => void refreshFromServer()}
               initialCode={
-                !custodyType || custodyType === 'DRIVER_TO_FACILITY' ? custodyCode : ''
+                !custodyType || custodyType === 'DRIVER_TO_FACILITY'
+                  ? custodyCode
+                  : ''
               }
               onChanged={(updated) => void refreshFromServer(updated)}
             />
@@ -385,7 +432,9 @@ export const OperationTab: React.FC<OperationTabProps> = ({
               // Misma respuesta de GET /orders/:id; PlantOrder solo afina sus tipos.
               order={serverOrder as PlantOrder}
               onStale={() => void refreshFromServer()}
-              initialCode={custodyType === 'DRIVER_TO_FACILITY' ? '' : custodyCode}
+              initialCode={
+                custodyType === 'DRIVER_TO_FACILITY' ? '' : custodyCode
+              }
               initialType={custodyType}
               onChanged={(updated) => void refreshFromServer(updated)}
             />
@@ -393,9 +442,9 @@ export const OperationTab: React.FC<OperationTabProps> = ({
         </div>
 
         {/* Right: Compact Request Summary & Last Event (1 col) */}
-        <div className="space-y-6">
+        <div className="detail-operation-aside">
           {/* Compact Summary Card */}
-          <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-2xs space-y-4">
+          <div className="detail-request-summary bg-white rounded-xl border border-slate-200/90 p-5 space-y-4">
             <h2 className="text-sm font-bold text-ink flex items-center gap-2">
               <PackageCheck className="w-4 h-4 text-primary" />
               <span>Resumen de la solicitud</span>
@@ -404,13 +453,17 @@ export const OperationTab: React.FC<OperationTabProps> = ({
             <div className="space-y-3 text-xs divide-y divide-slate-100">
               <div className="flex justify-between items-center pt-2 first:pt-0">
                 <span className="text-slate-500">Cantidad total:</span>
-                <span className="font-bold text-slate-900">{order.itemCount} prendas</span>
+                <span className="font-bold text-slate-900">
+                  {serviceQuantity(order)}
+                </span>
               </div>
 
               <div className="flex justify-between items-center pt-2">
                 <span className="text-slate-500">Total a pagar:</span>
-                <span className="font-bold text-slate-900 font-mono">
-                  ${(order.pricing?.total ?? 0).toFixed(2)}
+                <span className="text-xl font-semibold text-ink tabular-nums">
+                  {order.pricing?.amountKnown === false
+                    ? 'Por determinar'
+                    : `$${(order.pricing?.total ?? 0).toFixed(2)}`}
                 </span>
               </div>
 
@@ -424,7 +477,9 @@ export const OperationTab: React.FC<OperationTabProps> = ({
                   }`}
                 >
                   {paymentMethodLabel(order.pricing?.paymentMethod)} ·{' '}
-                  {order.pricing?.paymentStatus === 'PAID' ? 'Pagado' : 'Pendiente'}
+                  {order.pricing?.paymentStatus === 'PAID'
+                    ? 'Pagado'
+                    : 'Pendiente'}
                 </span>
               </div>
 
@@ -440,7 +495,9 @@ export const OperationTab: React.FC<OperationTabProps> = ({
 
               <div className="flex justify-between items-center pt-2">
                 <span className="text-slate-500">Sede de lavado:</span>
-                <span className="font-semibold text-slate-800">{order.facilityName}</span>
+                <span className="font-semibold text-slate-800">
+                  {order.facilityName}
+                </span>
               </div>
             </div>
 
@@ -455,25 +512,30 @@ export const OperationTab: React.FC<OperationTabProps> = ({
 
           {/* Last Relevant Event Snippet */}
           {latestEvent && (
-            <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-2xs space-y-3">
+            <div className="detail-latest-activity bg-white rounded-xl border border-slate-200/90 p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-ink flex items-center gap-1.5">
                   <Clock className="w-3.5 h-3.5 text-primary" />
                   <span>Último evento registrado</span>
                 </h2>
                 <span className="text-xs font-mono text-slate-500">
-                  {latestEvent.timestamp}
+                  {eventTime(latestEvent, serverOrder?.scheduling?.timezone)}
                 </span>
               </div>
 
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 text-xs">
-                <p className="font-bold text-slate-900">{latestEvent.label}</p>
+                <p className="font-bold text-slate-900">
+                  {presentEventLabel(latestEvent)}
+                </p>
                 <p className="text-xs text-slate-500 mt-0.5">
                   {latestEvent.userName === 'Sistema' ? (
                     'Registrado automáticamente'
                   ) : (
                     <>
-                      Registrado por: <strong>{latestEvent.userName}</strong>
+                      Registrado por: <strong>{latestActor?.name}</strong>
+                      {latestActor?.roleLabel
+                        ? ` · ${latestActor.roleLabel}`
+                        : ''}
                     </>
                   )}
                 </p>

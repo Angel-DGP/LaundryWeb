@@ -470,10 +470,10 @@ export const RewardsPage: React.FC = () => {
 
           {!policyLoaded ? (
             <p className="text-xs text-slate-500">Consultando política activa...</p>
-          ) : policy?.pointsPerCurrencyUnit ? (
+          ) : policy?.pointsPerCurrencyUnit && policy.pointsCurrencyAmount ? (
             <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5 text-xs text-emerald-950 space-y-1">
               <p className="font-bold text-sm">
-                Tasa activa: {policy.pointsPerCurrencyUnit} puntos por cada $1
+                Tasa activa: {policy.pointsPerCurrencyUnit} puntos por cada ${policy.pointsCurrencyAmount}
               </p>
               <p className="text-emerald-800">
                 Política versión v{policy.version} · Zona horaria {policy.timezone}

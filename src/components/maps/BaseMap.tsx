@@ -47,6 +47,7 @@ export function BaseMap({
   onVertexMove,
   onClosePolygon,
   fitZones = false,
+  initialTheme,
 }: {
   points?: MapPoint[];
   route?: RouteSummary | null;
@@ -55,6 +56,7 @@ export function BaseMap({
   onSelect?: (id: string) => void;
   height?: number;
   fitZones?: boolean;
+  initialTheme?: 'light' | 'tactical';
 } & ZoneMapOptions) {
   const center = centerProp ?? geoConfig.center ?? GUAYAQUIL_CENTER;
   const zones = useMapCoverage(providedZones);
@@ -69,7 +71,10 @@ export function BaseMap({
   pick.current = onPick;
   select.current = onSelect;
 
-  const [theme, setTheme] = useMapTheme();
+  const [sharedTheme, setSharedTheme] = useMapTheme();
+  const [localTheme, setLocalTheme] = useState(initialTheme);
+  const theme = initialTheme ? localTheme! : sharedTheme;
+  const setTheme = initialTheme ? setLocalTheme : setSharedTheme;
   const [ready, setReady] = useState(false);
   const [liveCenter, setLiveCenter] = useState<Coordinates>(center);
 
@@ -366,8 +371,8 @@ export function BaseMap({
 
       {(route as any)?.simulated && (
         <p className="text-xs text-slate-500">
-          Estimación aproximada. La ruta por carretera se mostrará cuando
-          esté disponible.
+          Estimación aproximada. La ruta por carretera se mostrará cuando esté
+          disponible.
         </p>
       )}
 

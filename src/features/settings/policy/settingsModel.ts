@@ -119,6 +119,12 @@ export const CATEGORIES: {
             kind: 'minutes',
             unit: 'minutos',
           },
+          {
+            key: 'requireRescheduleExpiredSlots',
+            label: 'Exigir reprogramación de franjas vencidas',
+            kind: 'toggle',
+            description: 'Impide asignar o iniciar un servicio con horarios vencidos. Permite confirmar el pago y sustituir la franja vencida, conservando el pago recibido.',
+          },
         ],
       },
       {
@@ -249,11 +255,17 @@ export const CATEGORIES: {
         fields: [
           {
             key: 'pointsPerCurrencyUnit',
-            label: 'Puntos por cada $1',
+            label: 'Puntos a acumular',
             kind: 'number',
             unit: 'puntos',
             description:
               'Tasa utilizada al completar solicitudes según la política que les corresponde.',
+          },
+          {
+            key: 'pointsCurrencyAmount',
+            label: 'Por cada importe de',
+            kind: 'money',
+            description: 'Importe en dólares al que corresponde la cantidad de puntos configurada.',
           },
         ],
       },
@@ -334,17 +346,20 @@ export function durationLabel(raw: string) {
     .filter(Boolean)
     .join(' y ');
 }
-// Referencia visual de la acumulación: el servidor suma floor(total x tasa). La tasa admite
-// hasta 2 decimales, por eso se calcula con enteros y no con coma flotante.
+// Referencia visual: floor(total x puntos / importe). Ambos parámetros admiten
+// hasta 2 decimales; se usan enteros para representar esa relación.
 export const LOYALTY_EXAMPLE_AMOUNT = 20;
-export function loyaltyExample(raw: string) {
+export function loyaltyExample(raw: string, rawAmount: string) {
   const text = raw.trim();
   if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
   const cents = Math.round(Number(text) * 100);
-  if (cents <= 0) return null;
+  const base = rawAmount.trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(base)) return null;
+  const baseCents = Math.round(Number(base) * 100);
+  if (cents <= 0 || baseCents <= 0) return null;
   return {
     amount: LOYALTY_EXAMPLE_AMOUNT,
-    points: Math.floor((LOYALTY_EXAMPLE_AMOUNT * cents) / 100),
+    points: Math.floor((LOYALTY_EXAMPLE_AMOUNT * cents) / baseCents),
   };
 }
 export function displayValue(

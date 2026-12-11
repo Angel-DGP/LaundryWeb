@@ -19,6 +19,7 @@ export const NUMBER_FIELDS = [
   'handoffMaxAttempts',
   'handoffTtlMinutes',
   'pointsPerCurrencyUnit',
+  'pointsCurrencyAmount',
   'walletTopUpMin',
   'walletTopUpMax',
 ] as const;
@@ -30,6 +31,7 @@ export const FLAG_FIELDS = [
   'enforceDriverLimit',
   'driverMayReorder',
   'requireStorePickupSlot',
+  'requireRescheduleExpiredSlots',
 ] as const;
 export type FlagField = (typeof FLAG_FIELDS)[number];
 
@@ -116,6 +118,7 @@ export function formFromPolicy(p: Policy | null): PolicyForm {
           : String(v);
   }
   for (const k of FLAG_FIELDS) form[k] = Boolean(p?.[k]);
+  form.requireRescheduleExpiredSlots = p?.requireRescheduleExpiredSlots ?? true;
   // El IVA incluido es opcional en el DTO y nullable en la política: null no significa false.
   form.taxIncluded = p ? p.taxIncluded : false;
   return form;
@@ -137,6 +140,7 @@ const DECIMALS: Record<NumberField, number> = {
   handoffMaxAttempts: 0,
   handoffTtlMinutes: 0,
   pointsPerCurrencyUnit: 2,
+  pointsCurrencyAmount: 2,
   walletTopUpMin: 2,
   walletTopUpMax: 2,
 };
@@ -191,6 +195,10 @@ export function validatePolicyForm(form: PolicyForm) {
   )
     errors.driverLimit = 'Define el límite para poder exigirlo.';
   const min = Number(form.walletTopUpMin);
+  if (form.pointsCurrencyAmount.trim() === '' && form.pointsPerCurrencyUnit.trim() !== '')
+    errors.pointsCurrencyAmount = 'Indica el importe en dólares para acumular puntos.';
+  else if (form.pointsCurrencyAmount.trim() !== '' && !errors.pointsCurrencyAmount && Number(form.pointsCurrencyAmount) < 0.01)
+    errors.pointsCurrencyAmount = 'El importe debe ser de al menos $0.01.';
   const max = Number(form.walletTopUpMax);
   if (
     form.walletTopUpMin.trim() !== '' &&

@@ -1,42 +1,64 @@
 import { operationalStage } from '../../services/fulfillment';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Maximize2, Minimize2 } from 'lucide-react';
+import { btnSecondarySm } from '../../shared/ui/controls';
 import { useApp } from '../../context/AppContext';
 import type { Order } from '../../types';
 import { BaseMap, type MapPoint } from './BaseMap';
 import { routingService } from '../../services/geo';
 import type { RouteSummary } from '../../services/geo/geo.types';
-export function OrderRouteMap({ order }: { order: Order }) {
+export function OrderRouteMap({
+  order,
+  selectedLeg,
+}: {
+  order: Order;
+  selectedLeg?: 'pickup' | 'delivery';
+}) {
   const { facilities, drivers } = useApp();
+  const mapSection = useRef<HTMLElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    const sync = () =>
+      setExpanded(document.fullscreenElement === mapSection.current);
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, []);
   const facility = facilities.find((f) => f.id === order.facilityId);
   const stage = operationalStage(order);
 
-  const isDeliveryStage = [
-    'READY_FOR_DELIVERY',
-    'DELIVERY_SCHEDULED',
-    'DELIVERY_ASSIGNED',
-    'OUT_FOR_DELIVERY',
-    'ARRIVED_FOR_DELIVERY',
-    'DELIVERED',
-    'CLOSED',
-  ].includes(stage);
+  const isDeliveryStage = selectedLeg
+    ? selectedLeg === 'delivery'
+    : [
+        'READY_FOR_DELIVERY',
+        'DELIVERY_SCHEDULED',
+        'DELIVERY_ASSIGNED',
+        'OUT_FOR_DELIVERY',
+        'ARRIVED_FOR_DELIVERY',
+        'DELIVERED',
+        'CLOSED',
+      ].includes(stage);
 
-  const isHeadingToFacility = [
-    'PICKED_UP',
-    'HEADING_TO_FACILITY',
-    'ARRIVED_AT_FACILITY',
-  ].includes(stage);
+  const isHeadingToFacility =
+    !isDeliveryStage &&
+    ['PICKED_UP', 'HEADING_TO_FACILITY', 'ARRIVED_AT_FACILITY'].includes(stage);
 
   const isPickupStage = !isDeliveryStage && !isHeadingToFacility;
-  const isPickupInRoute = stage === 'HEADING_TO_PICKUP' || stage === 'ARRIVED_FOR_PICKUP';
-  const isDeliveryInRoute = stage === 'OUT_FOR_DELIVERY' || stage === 'ARRIVED_FOR_DELIVERY';
+  const isPickupInRoute =
+    stage === 'HEADING_TO_PICKUP' || stage === 'ARRIVED_FOR_PICKUP';
+  const isDeliveryInRoute =
+    stage === 'OUT_FOR_DELIVERY' || stage === 'ARRIVED_FOR_DELIVERY';
 
-  const driverId = isDeliveryStage ? order.delivery.driverId : order.pickup.driverId;
+  const driverId = isDeliveryStage
+    ? order.delivery.driverId
+    : order.pickup.driverId;
   const driver = drivers.find((d) => d.id === driverId);
 
   // Solo hay telemetría si hay conductor asignado con ubicación y está activamente en ruta
   const hasTelemetry = Boolean(
     driver?.location &&
-      (isPickupInRoute || stage === 'HEADING_TO_FACILITY' || isDeliveryInRoute)
+    ((isPickupStage && isPickupInRoute) ||
+      isHeadingToFacility ||
+      (isDeliveryStage && isDeliveryInRoute)),
   );
 
   const target = isHeadingToFacility
@@ -77,7 +99,16 @@ export function OrderRouteMap({ order }: { order: Order }) {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [order.id, stage, driverId, hasTelemetry, origin?.lat, origin?.lng, target?.lat, target?.lng]);
+  }, [
+    order.id,
+    stage,
+    driverId,
+    hasTelemetry,
+    origin?.lat,
+    origin?.lng,
+    target?.lat,
+    target?.lng,
+  ]);
 
   const points: MapPoint[] = [];
 
@@ -136,9 +167,39 @@ export function OrderRouteMap({ order }: { order: Order }) {
   }
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
-      <h2 className="font-semibold">Ubicaciones y ruta de la etapa actual</h2>
-      <BaseMap points={points} route={route} center={target} />
+    <section
+      ref={mapSection}
+      className="rounded-xl border border-slate-200 bg-white p-4 space-y-3 overflow-auto"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold">
+          Ubicaciones y ruta de la etapa actual
+        </h2>
+        {document.fullscreenEnabled && (
+          <button
+            type="button"
+            className={btnSecondarySm}
+            aria-label={expanded ? 'Reducir mapa' : 'Ampliar mapa'}
+            onClick={() => {
+              const action = expanded
+                ? document.exitFullscreen()
+                : mapSection.current?.requestFullscreen();
+              void action?.catch(() =>
+                setError('No se pudo ampliar el mapa en este navegador.'),
+              );
+            }}
+          >
+            {expanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+          </button>
+        )}
+      </div>
+      <BaseMap
+        points={points}
+        route={route}
+        center={target}
+        initialTheme={selectedLeg ? 'light' : undefined}
+        height={expanded ? Math.max(320, window.innerHeight - 180) : 430}
+      />
       {loading && <p role="status">Calculando ruta…</p>}
       {error && <p role="alert">{error}</p>}
       {/* Una ruta de menos de 50 m no es informativa (faltan las coordenadas reales). */}
@@ -150,7 +211,8 @@ export function OrderRouteMap({ order }: { order: Order }) {
       )}
       {!hasTelemetry && (
         <p className="text-xs text-slate-500">
-          Ubicaciones de la etapa actual. El trazado de ruta en vivo se activa cuando el chofer inicia el traslado.
+          Ubicaciones de la etapa actual. El trazado de ruta en vivo se activa
+          cuando el chofer inicia el traslado.
         </p>
       )}
     </section>

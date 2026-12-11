@@ -1,6 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { AnimatePresence, motion } from 'motion/react';
+import {
+  Link,
+  useParams,
+  useNavigate,
+  useSearchParams,
+} from 'react-router-dom';
+import { motion } from 'motion/react';
 import {
   Sparkles,
   Receipt,
@@ -45,6 +50,8 @@ import { ActivityTab } from './components/ActivityTab';
 import { OrderChatTab } from './components/OrderChatTab';
 import { IncidentModal } from './components/IncidentModal';
 import { adminSocketService } from '../../services/realtime/adminSocketService';
+import './request-detail.css';
+import { serviceQuantity } from './model/requestPresentation';
 import {
   isIncidentActive,
   useServerIncidents,
@@ -71,14 +78,8 @@ export const OrderDetailPage: React.FC = () => {
     next.delete('traspaso');
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
-  const {
-    currentUser,
-    orders,
-    customers,
-    facilities,
-    drivers,
-    showToast,
-  } = useApp();
+  const { currentUser, orders, customers, facilities, drivers, showToast } =
+    useApp();
   const { incidents, refresh: refreshIncidents } = useServerIncidents();
   // Las incidencias de la solicitud se consultan al servidor cada vez que se abre su detalle.
   useEffect(() => {
@@ -91,9 +92,14 @@ export const OrderDetailPage: React.FC = () => {
   const [liveOrder, setLiveOrder] = useState<Order | null>(null);
   // Respuesta del servidor tal cual: los paneles de custodia la reciben por props en vez de volver
   // a pedir la misma solicitud (T-10).
-  const [serverOrder, setServerOrder] = useState<BackendOrderDetail | null>(null);
+  const [serverOrder, setServerOrder] = useState<BackendOrderDetail | null>(
+    null,
+  );
   const [load, setLoad] = useState<
-    { status: 'loading' } | { status: 'ready' } | { status: 'notFound' } | { status: 'error'; message: string }
+    | { status: 'loading' }
+    | { status: 'ready' }
+    | { status: 'notFound' }
+    | { status: 'error'; message: string }
   >({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [confirmingPayment, setConfirmingPayment] = useState(false);
@@ -101,11 +107,21 @@ export const OrderDetailPage: React.FC = () => {
     'operation' | 'order' | 'logistics' | 'activity' | 'chat'
   >(() => {
     const tabParam = searchParams.get('tab');
-    if (tabParam === 'order' || tabParam === 'logistics' || tabParam === 'activity' || tabParam === 'chat')
+    if (
+      tabParam === 'order' ||
+      tabParam === 'logistics' ||
+      tabParam === 'activity' ||
+      tabParam === 'chat'
+    )
       return tabParam;
     return 'operation';
   });
   const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const resetUnreadChat = useCallback(() => setUnreadChatCount(0), []);
+  const [logisticsLeg, setLogisticsLeg] = useState<
+    'pickup' | 'delivery' | null
+  >(null);
+  useEffect(() => setLogisticsLeg(null), [id]);
 
   useEffect(() => {
     const requestedTab = searchParams.get('tab');
@@ -147,7 +163,9 @@ export const OrderDetailPage: React.FC = () => {
   const [isQuarantineModalOpen, setIsQuarantineModalOpen] = useState(false);
 
   // La copia local solo completa datos que el servidor no envía (p. ej. nombres); no se muestra sola.
-  const contextOrder = orders.find((o) => o.id === id || o.trackingNumber === id);
+  const contextOrder = orders.find(
+    (o) => o.id === id || o.trackingNumber === id,
+  );
   const order = liveOrder;
 
   // Aviso del servidor sobre esta solicitud (el cliente la canceló o reprogramó, el chofer
@@ -192,7 +210,8 @@ export const OrderDetailPage: React.FC = () => {
       } catch (e) {
         // Si falla una recarga por aviso se conserva lo que ya se veía.
         if (!active || quiet) return;
-        if (e instanceof ApiError && e.status === 404) setLoad({ status: 'notFound' });
+        if (e instanceof ApiError && e.status === 404)
+          setLoad({ status: 'notFound' });
         else
           setLoad({
             status: 'error',
@@ -212,9 +231,14 @@ export const OrderDetailPage: React.FC = () => {
 
   if (load.status === 'loading') {
     return (
-      <div role="status" className="flex flex-col items-center justify-center p-16 text-slate-500">
+      <div
+        role="status"
+        className="flex flex-col items-center justify-center p-16 text-slate-500"
+      >
         <LoaderCircle className="w-8 h-8 animate-spin text-primary mb-3" />
-        <p className="text-xs font-semibold">Cargando detalles de la solicitud...</p>
+        <p className="text-xs font-semibold">
+          Cargando detalles de la solicitud...
+        </p>
       </div>
     );
   }
@@ -230,8 +254,8 @@ export const OrderDetailPage: React.FC = () => {
         </h2>
         <p className="text-xs text-rose-800">{load.message}</p>
         <p className="text-xs text-slate-600">
-          No se muestran datos guardados en este equipo, para no actuar sobre información
-          desactualizada.
+          No se muestran datos guardados en este equipo, para no actuar sobre
+          información desactualizada.
         </p>
         <div className="flex flex-wrap gap-2 pt-1">
           <button
@@ -256,9 +280,12 @@ export const OrderDetailPage: React.FC = () => {
   if (load.status === 'notFound' || !order) {
     return (
       <div className="p-12 text-center bg-white rounded-3xl border border-slate-200/80 shadow-xs max-w-md mx-auto my-12">
-        <h2 className="text-base font-bold text-slate-900">Solicitud no encontrada</h2>
+        <h2 className="text-base font-bold text-slate-900">
+          Solicitud no encontrada
+        </h2>
         <p className="text-xs text-slate-500 mt-1">
-          El código {id} no corresponde a ninguna orden registrada en el sistema.
+          El código {id} no corresponde a ninguna orden registrada en el
+          sistema.
         </p>
         <button
           onClick={() => navigate('/operations/orders')}
@@ -278,7 +305,13 @@ export const OrderDetailPage: React.FC = () => {
     if (!order) return;
     try {
       const raw = updated ?? (await getOrder(order.id));
-      const mapped = mapBackendOrderToOrder(raw, order, customers, facilities, drivers);
+      const mapped = mapBackendOrderToOrder(
+        raw,
+        order,
+        customers,
+        facilities,
+        drivers,
+      );
       setLiveOrder(mapped);
       setServerOrder(raw);
       const next = orders.map((o) => (o.id === mapped.id ? mapped : o));
@@ -350,129 +383,145 @@ export const OrderDetailPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="request-detail space-y-4">
       {/* 1. Compact Request Header */}
-      <PageHeader
-        title={`Solicitud ${order.trackingNumber || order.id}`}
-        subtitle={`Creada el ${order.createdAt} · ${order.itemCount} prendas · ${
-          MODE_LABELS[order.fulfillment?.mode ?? 'HOME_HOME']
-        }`}
-        breadcrumbs={[
-          { label: 'Operaciones', path: '/operations/orders' },
-          { label: 'Solicitudes', path: '/operations/orders' },
-          { label: order.trackingNumber || order.id },
-        ]}
-        badge={
-          <div className="flex items-center gap-2 flex-wrap">
-            <StatusBadge status={orderDisplayStage(order)} />
-            <PriorityBadge priority={order.priority} showIcon />
-            <SLABadge risk={order.slaStatus} deadline={order.slaDeadline} />
-          </div>
-        }
-        actions={
-          <div className="flex items-center gap-2">
-            {/* Botón secundario para copiar identificador */}
-            <button
-              type="button"
-              onClick={handleCopyIdentifier}
-              className={`px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200/90 rounded-xl shadow-2xs transition-colors flex items-center gap-1.5 cursor-pointer ${focusRing}`}
-              title="Copiar código al portapapeles"
-            >
-              <Copy className="w-3.5 h-3.5 text-slate-500" />
-              <span className="hidden sm:inline">Copiar ID</span>
-            </button>
+      <div className="detail-header">
+        <PageHeader
+          title={`Solicitud ${order.trackingNumber || order.id}`}
+          subtitle={`Creada el ${serverOrder?.createdAt ? new Date(serverOrder.createdAt).toLocaleDateString('es-EC', { timeZone: serverOrder.scheduling?.timezone, day: 'numeric', month: 'short', year: 'numeric' }) : order.createdAt} · ${serviceQuantity(order)} · ${
+            MODE_LABELS[order.fulfillment?.mode ?? 'HOME_HOME']
+          }`}
+          breadcrumbs={[
+            { label: 'Operaciones', path: '/operations/orders' },
+            { label: 'Solicitudes', path: '/operations/orders' },
+            { label: order.trackingNumber || order.id },
+          ]}
+          badge={
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="inline-flex items-center gap-1.5 mr-1 text-xs font-semibold text-ink">
+                {order.trackingNumber || order.id}
+                <button
+                  type="button"
+                  onClick={handleCopyIdentifier}
+                  aria-label="Copiar ID"
+                  title="Copiar código al portapapeles"
+                  className={`rounded-lg p-1.5 text-subtle hover:bg-slate-100 ${focusRing}`}
+                >
+                  <Copy size={14} aria-hidden />
+                </button>
+              </span>
+              <StatusBadge status={orderDisplayStage(order)} />
+              {order.priority === 'NORMAL' ? (
+                <span className="text-xs text-subtle">Prioridad normal</span>
+              ) : (
+                <PriorityBadge priority={order.priority} showIcon />
+              )}
+              {order.slaDeadline ? (
+                <SLABadge risk={order.slaStatus} deadline={order.slaDeadline} />
+              ) : (
+                <span className="text-xs text-subtle">Plazo no informado</span>
+              )}
+            </div>
+          }
+          actions={
+            <div className="flex items-center gap-2">
+              {/* Actions Menu Dropdown */}
+              <div className="relative" ref={actionsMenu}>
+                <motion.button
+                  ref={actionsTrigger}
+                  type="button"
+                  whileTap={{ scale: 0.98 }}
+                  aria-expanded={isActionsMenuOpen}
+                  aria-controls="detail-actions"
+                  onClick={() => setIsActionsMenuOpen(!isActionsMenuOpen)}
+                  className={`px-3.5 py-1.5 text-xs font-semibold text-ink bg-white hover:bg-slate-50 border border-slate-200/90 rounded-xl shadow-2xs transition-colors flex items-center gap-1.5 cursor-pointer ${focusRing}`}
+                  title="Más opciones de la solicitud"
+                >
+                  <span>Acciones</span>
+                  <MoreVertical
+                    className="w-3.5 h-3.5 text-slate-500"
+                    aria-hidden
+                  />
+                </motion.button>
 
-            {/* Actions Menu Dropdown */}
-            <div className="relative" ref={actionsMenu}>
-              <motion.button
-                ref={actionsTrigger}
-                type="button"
-                whileTap={{ scale: 0.98 }}
-                aria-expanded={isActionsMenuOpen}
-                aria-controls="detail-actions"
-                onClick={() => setIsActionsMenuOpen(!isActionsMenuOpen)}
-                className={`px-3.5 py-1.5 text-xs font-semibold text-ink bg-white hover:bg-slate-50 border border-slate-200/90 rounded-xl shadow-2xs transition-colors flex items-center gap-1.5 cursor-pointer ${focusRing}`}
-                title="Más opciones de la solicitud"
-              >
-                <span>Acciones</span>
-                <MoreVertical className="w-3.5 h-3.5 text-slate-500" aria-hidden />
-              </motion.button>
-
-              <AnimatePresence>
-                {isActionsMenuOpen && (
-                  <motion.div
-                    id="detail-actions"
-                    role="group"
-                    aria-label="Acciones de la solicitud"
-                    initial={{ opacity: 0, y: 6, scale: 0.97 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 4, scale: 0.97 }}
-                    transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                    className="absolute right-0 mt-1.5 w-56 bg-white rounded-2xl shadow-xl border border-slate-200/90 py-1.5 z-40 text-xs text-slate-700"
-                  >
-                    <button
-                      onClick={handleCopyIdentifier}
-                      className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 flex items-center gap-2 cursor-pointer transition-colors"
+                <>
+                  {isActionsMenuOpen && (
+                    <div
+                      id="detail-actions"
+                      role="group"
+                      aria-label="Acciones de la solicitud"
+                      className="absolute right-0 mt-1.5 w-56 bg-white rounded-2xl shadow-xl border border-slate-200/90 py-1.5 z-40 text-xs text-slate-700"
                     >
-                      <Copy className="w-3.5 h-3.5 text-slate-500" />
-                      <span>Copiar identificador</span>
-                    </button>
-
-                    <button
-                      onClick={() => {
-                        setIsIncidentModalOpen(true);
-                        setIsActionsMenuOpen(false);
-                      }}
-                      className="w-full text-left px-3.5 py-2.5 hover:bg-rose-50 flex items-center gap-2 cursor-pointer text-rose-700 transition-colors"
-                    >
-                      <AlertTriangle className="w-3.5 h-3.5" />
-                      <span>Registrar incidencia</span>
-                    </button>
-
-                    {/* En planta la retención se hace en Planta (decisión P-1): aquí solo se navega. */}
-                    {inPlant ? (
-                      <Link
-                        to={plantHref(order.id, 'proceso')}
-                        onClick={() => setIsActionsMenuOpen(false)}
-                        className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 flex items-center gap-2 text-amber-700 transition-colors"
+                      <button
+                        onClick={handleCopyIdentifier}
+                        className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 flex items-center gap-2 cursor-pointer transition-colors"
                       >
-                        <AlertTriangle className="w-3.5 h-3.5" />
-                        <span>Retener en Planta</span>
-                      </Link>
-                    ) : (
+                        <Copy className="w-3.5 h-3.5 text-slate-500" />
+                        <span>Copiar identificador</span>
+                      </button>
+
                       <button
                         onClick={() => {
-                          setIsQuarantineModalOpen(true);
+                          setIsIncidentModalOpen(true);
                           setIsActionsMenuOpen(false);
                         }}
-                        className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 flex items-center gap-2 cursor-pointer text-amber-700 transition-colors"
+                        className="w-full text-left px-3.5 py-2.5 hover:bg-rose-50 flex items-center gap-2 cursor-pointer text-rose-700 transition-colors"
                       >
                         <AlertTriangle className="w-3.5 h-3.5" />
-                        <span>Retener para revisión técnica</span>
+                        <span>Registrar incidencia</span>
                       </button>
-                    )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
+
+                      {/* En planta la retención se hace en Planta (decisión P-1): aquí solo se navega. */}
+                      {inPlant ? (
+                        <Link
+                          to={plantHref(order.id, 'proceso')}
+                          onClick={() => setIsActionsMenuOpen(false)}
+                          className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 flex items-center gap-2 text-amber-700 transition-colors"
+                        >
+                          <AlertTriangle className="w-3.5 h-3.5" />
+                          <span>Retener en Planta</span>
+                        </Link>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            setIsQuarantineModalOpen(true);
+                            setIsActionsMenuOpen(false);
+                          }}
+                          className="w-full text-left px-3.5 py-2.5 hover:bg-slate-50 flex items-center gap-2 cursor-pointer text-amber-700 transition-colors"
+                        >
+                          <AlertTriangle className="w-3.5 h-3.5" />
+                          <span>Retener para revisión técnica</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </>
+              </div>
             </div>
-          </div>
-        }
-      />
+          }
+        />
+      </div>
 
       {/* 2. Global Progress Stepper */}
-      <GlobalProgressStepper order={order} />
+      <GlobalProgressStepper
+        order={order}
+        requiresReschedule={serverOrder?.scheduling?.requiresReschedule}
+      />
 
-      {serverOrder?.transferProofs?.some((p) => p.status === 'PENDING_REVIEW') && (
+      {serverOrder?.transferProofs?.some(
+        (p) => p.status === 'PENDING_REVIEW',
+      ) && (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-white px-4 py-3 text-xs text-slate-700"
         >
           <span className="font-semibold">
-            El cliente subió un comprobante de transferencia pendiente de verificación.
+            El cliente subió un comprobante de transferencia pendiente de
+            verificación.
           </span>
           <Link
             to="/operations/transfers"
-            className="rounded-lg bg-amber-700 px-3 py-1.5 font-semibold text-white hover:bg-amber-800"
+            className="rounded-lg border border-slate-200 px-3 py-1.5 font-semibold text-primary hover:bg-slate-50"
           >
             Verificar comprobante
           </Link>
@@ -502,19 +551,23 @@ export const OrderDetailPage: React.FC = () => {
               id: 'order',
               label: 'Pedido',
               icon: Receipt,
-              badge: order.itemCount,
-              badgeLabel: `${order.itemCount} prendas`,
+              ...(order.pricing?.pricingModel === 'PER_WEIGHT'
+                ? {}
+                : {
+                    badge: order.itemCount,
+                    badgeLabel: `${order.itemCount} prendas`,
+                  }),
             },
             { id: 'logistics', label: 'Logística', icon: Truck },
             {
               id: 'activity',
               label: 'Actividad',
               icon: Clock,
-              ...(orderIncidents.length > 0
+              ...(activeIncidents.length > 0
                 ? {
-                    badge: orderIncidents.length,
+                    badge: activeIncidents.length,
                     badgeTone: 'alert' as const,
-                    badgeLabel: `${orderIncidents.length} incidencias`,
+                    badgeLabel: `${activeIncidents.length} incidencias activas`,
                   }
                 : {}),
             },
@@ -536,51 +589,57 @@ export const OrderDetailPage: React.FC = () => {
 
       {/* 4. Tab Content Views */}
       <TabPanel idPrefix="detail" id={activeTab}>
-      {activeTab === 'operation' && (
-        <OperationTab
-          order={order}
-          onOpenIncident={() => setIsIncidentModalOpen(true)}
-          onSwitchTab={setActiveTab}
-          refreshFromServer={refreshFromServer}
-          hasActiveIncidents={hasActiveIncidents}
-          activeIncidentsCount={activeIncidents.length}
-          custodyCode={custody.code}
-          custodyType={custody.type}
-          serverOrder={serverOrder}
-        />
-      )}
+        {activeTab === 'operation' && (
+          <OperationTab
+            order={order}
+            onOpenIncident={() => setIsIncidentModalOpen(true)}
+            onSwitchTab={setActiveTab}
+            refreshFromServer={refreshFromServer}
+            hasActiveIncidents={hasActiveIncidents}
+            activeIncidentsCount={activeIncidents.length}
+            custodyCode={custody.code}
+            custodyType={custody.type}
+            serverOrder={serverOrder}
+          />
+        )}
 
-      {activeTab === 'order' && (
-        <OrderInfoTab
-          order={order}
-          onRefresh={() => void refreshFromServer()}
-          confirmingPayment={confirmingPayment}
-          onConfirmPayment={handleConfirmPayment}
-        />
-      )}
+        {activeTab === 'order' && (
+          <OrderInfoTab
+            order={order}
+            onRefresh={() => void refreshFromServer()}
+            confirmingPayment={confirmingPayment}
+            onConfirmPayment={handleConfirmPayment}
+          />
+        )}
 
-      {activeTab === 'logistics' && (
-        <LogisticsTab
-          order={order}
-        />
-      )}
+        {activeTab === 'logistics' && (
+          <LogisticsTab
+            order={order}
+            selectedLeg={logisticsLeg}
+            onSelectLeg={setLogisticsLeg}
+          />
+        )}
 
-      {activeTab === 'activity' && (
-        <ActivityTab
-          order={order}
-          orderIncidents={orderIncidents}
-          onOpenIncidentModal={() => setIsIncidentModalOpen(true)}
-        />
-      )}
+        {activeTab === 'activity' && (
+          <ActivityTab
+            order={order}
+            orderIncidents={orderIncidents}
+            timezone={serverOrder?.scheduling?.timezone}
+            onOpenIncidentModal={() => setIsIncidentModalOpen(true)}
+          />
+        )}
 
-      {activeTab === 'chat' && (
-        <OrderChatTab
-          orderId={serverOrder?.id ?? order.id}
-          orderStatus={order.status}
-          currentUserId={currentUser.id}
-          onUnreadReset={() => setUnreadChatCount(0)}
-        />
-      )}
+        {activeTab === 'chat' && (
+          <OrderChatTab
+            orderId={serverOrder?.id ?? order.id}
+            orderStatus={order.status}
+            currentUserId={currentUser.id}
+            requestLabel={order.trackingNumber}
+            customerName={order.customerName}
+            timezone={serverOrder?.scheduling?.timezone}
+            onUnreadReset={resetUnreadChat}
+          />
+        )}
       </TabPanel>
 
       {/* 5. Modals & Drawers */}

@@ -1,12 +1,10 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { deliveriesHref, dispatchHref } from '../../../services/operationsLinks';
 import {
-  MapPin,
-  Truck,
-  Clock,
-  ShieldCheck,
-} from 'lucide-react';
+  deliveriesHref,
+  dispatchHref,
+} from '../../../services/operationsLinks';
+import { MapPin, Truck, Clock, ShieldCheck } from 'lucide-react';
 import type { Order } from '../../../types';
 import { operationalStage } from '../../../services/fulfillment';
 import {
@@ -23,16 +21,24 @@ import { OrderRouteMap } from '../../../components/maps/OrderRouteMap';
 
 interface LogisticsTabProps {
   order: Order;
+  selectedLeg?: 'pickup' | 'delivery' | null;
+  onSelectLeg?(leg: 'pickup' | 'delivery'): void;
 }
 
-export const LogisticsTab: React.FC<LogisticsTabProps> = ({ order }) => {
+export const LogisticsTab: React.FC<LogisticsTabProps> = ({
+  order,
+  selectedLeg: controlledLeg,
+  onSelectLeg,
+}) => {
   const stage = operationalStage(order);
 
   // Mismas reglas que la lista de Solicitudes (model/orderDisplay).
   const isPickupCompleted = isPickupDone(order);
 
-  const isPickupInRoute = stage === 'HEADING_TO_PICKUP' || stage === 'ARRIVED_FOR_PICKUP';
-  const isPickupAssigned = Boolean(order.pickup.driverId) || stage === 'PICKUP_ASSIGNED';
+  const isPickupInRoute =
+    stage === 'HEADING_TO_PICKUP' || stage === 'ARRIVED_FOR_PICKUP';
+  const isPickupAssigned =
+    Boolean(order.pickup.driverId) || stage === 'PICKUP_ASSIGNED';
 
   const pickupStatusLabel = isPickupCompleted
     ? 'Completada'
@@ -44,9 +50,13 @@ export const LogisticsTab: React.FC<LogisticsTabProps> = ({ order }) => {
 
   // Determine actual delivery status
   const isDeliveryDelivered = isDeliveryDone(order);
-  const isDeliveryInRoute = stage === 'OUT_FOR_DELIVERY' || stage === 'ARRIVED_FOR_DELIVERY';
-  const isDeliveryAssigned = Boolean(order.delivery.driverId) || stage === 'DELIVERY_ASSIGNED';
-  const isDeliveryReady = ['READY_FOR_DELIVERY', 'DELIVERY_SCHEDULED'].includes(stage);
+  const isDeliveryInRoute =
+    stage === 'OUT_FOR_DELIVERY' || stage === 'ARRIVED_FOR_DELIVERY';
+  const isDeliveryAssigned =
+    Boolean(order.delivery.driverId) || stage === 'DELIVERY_ASSIGNED';
+  const isDeliveryReady = ['READY_FOR_DELIVERY', 'DELIVERY_SCHEDULED'].includes(
+    stage,
+  );
 
   const deliveryStatusLabel = isDeliveryDelivered
     ? 'Entregada'
@@ -65,9 +75,14 @@ export const LogisticsTab: React.FC<LogisticsTabProps> = ({ order }) => {
               : 'Entrega programada';
 
   // Selector Recogida / Entrega (por defecto la etapa activa)
-  const [selectedLeg, setSelectedLeg] = useState<'pickup' | 'delivery'>(() =>
+  const [localLeg, setLocalLeg] = useState<'pickup' | 'delivery'>(() =>
     isPickupCompleted ? 'delivery' : 'pickup',
   );
+  const selectedLeg = controlledLeg ?? localLeg;
+  const setSelectedLeg = (leg: 'pickup' | 'delivery') => {
+    setLocalLeg(leg);
+    onSelectLeg?.(leg);
+  };
 
   // Evitar repetir la dirección como nota (UX-09)
   const pickupAddressNormalized =
@@ -97,14 +112,19 @@ export const LogisticsTab: React.FC<LogisticsTabProps> = ({ order }) => {
   return (
     <div className="space-y-6">
       {/* 2-Column Responsive Layout: Info 5/12, Map 7/12 (UX-09) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="detail-logistics-grid">
         {/* Left Column: Leg Selector & Information Card (5 cols) */}
-        <div className="lg:col-span-5 space-y-4">
+        <div className="min-w-0 space-y-4">
           {/* Leg Selector Toggle */}
-          <div className="bg-slate-100 p-1 rounded-2xl flex items-center gap-1 border border-slate-200/80">
+          <div
+            role="group"
+            aria-label="Tramo logístico"
+            className="detail-logistics-selector flex gap-1"
+          >
             <button
               type="button"
               onClick={() => setSelectedLeg('pickup')}
+              aria-pressed={selectedLeg === 'pickup'}
               className={`flex-1 py-2 px-3 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 ${
                 selectedLeg === 'pickup'
                   ? 'bg-white text-primary shadow-xs'
@@ -113,20 +133,12 @@ export const LogisticsTab: React.FC<LogisticsTabProps> = ({ order }) => {
             >
               <MapPin className="w-3.5 h-3.5 text-teal-600" />
               <span>1. Recogida</span>
-              <span
-                className={`text-xs px-1.5 py-0.5 rounded-full font-semibold ${
-                  isPickupCompleted
-                    ? 'bg-emerald-100 text-emerald-800'
-                    : 'bg-slate-200 text-slate-700'
-                }`}
-              >
-                {isPickupCompleted ? 'Lista' : 'En curso'}
-              </span>
             </button>
 
             <button
               type="button"
               onClick={() => setSelectedLeg('delivery')}
+              aria-pressed={selectedLeg === 'delivery'}
               className={`flex-1 py-2 px-3 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 ${
                 selectedLeg === 'delivery'
                   ? 'bg-white text-primary shadow-xs'
@@ -134,17 +146,8 @@ export const LogisticsTab: React.FC<LogisticsTabProps> = ({ order }) => {
               }`}
             >
               <Truck className="w-3.5 h-3.5 text-orange-600" />
-              <span>2. Entrega</span>
-              <span
-                className={`text-xs px-1.5 py-0.5 rounded-full font-semibold ${
-                  isDeliveryDelivered
-                    ? 'bg-emerald-100 text-emerald-800'
-                    : isDeliveryReady || isDeliveryInRoute
-                      ? 'bg-orange-100 text-orange-800'
-                      : 'bg-slate-200 text-slate-700'
-                }`}
-              >
-                {isDeliveryDelivered ? 'Lista' : 'Programada'}
+              <span>
+                2. {isStorePickup(order) ? 'Retiro en sede' : 'Entrega'}
               </span>
             </button>
           </div>
@@ -172,7 +175,9 @@ export const LogisticsTab: React.FC<LogisticsTabProps> = ({ order }) => {
 
               <div className="space-y-3.5 text-sm">
                 <div>
-                  <span className="text-slate-500 block text-xs">Fecha y franja horaria</span>
+                  <span className="text-slate-500 block text-xs">
+                    Fecha y franja horaria
+                  </span>
                   <span className="font-bold text-slate-800 text-sm flex items-center gap-1.5 mt-0.5">
                     <Clock className="w-3.5 h-3.5 text-slate-500" />
                     {order.pickup.date} · {order.pickup.timeSlot}
@@ -180,9 +185,12 @@ export const LogisticsTab: React.FC<LogisticsTabProps> = ({ order }) => {
                 </div>
 
                 <div>
-                  <span className="text-slate-500 block text-xs">Dirección de recogida</span>
+                  <span className="text-slate-500 block text-xs">
+                    Dirección de recogida
+                  </span>
                   <span className="font-medium text-slate-700 block mt-0.5">
-                    {order.customerAddress.street} #{order.customerAddress.number},{' '}
+                    {order.customerAddress.street} #
+                    {order.customerAddress.number},{' '}
                     {order.customerAddress.neighborhood}
                   </span>
                   {order.customerAddress.reference && (
@@ -193,7 +201,9 @@ export const LogisticsTab: React.FC<LogisticsTabProps> = ({ order }) => {
                 </div>
 
                 <div>
-                  <span className="text-slate-500 block text-xs">Chofer de recogida</span>
+                  <span className="text-slate-500 block text-xs">
+                    Chofer de recogida
+                  </span>
                   <span className="font-semibold text-slate-900 block mt-0.5">
                     {order.pickup.driverName
                       ? `${order.pickup.driverName} (${order.pickup.vehiclePlate || 'Vehículo asignado'})`
@@ -261,7 +271,9 @@ export const LogisticsTab: React.FC<LogisticsTabProps> = ({ order }) => {
                 </div>
 
                 <div>
-                  <span className="text-slate-500 block text-xs">Destinatario de entrega</span>
+                  <span className="text-slate-500 block text-xs">
+                    Destinatario de entrega
+                  </span>
                   <span className="font-medium text-slate-700 block mt-0.5">
                     {order.delivery.recipientName || order.customerName} (
                     {order.delivery.recipientPhone || order.customerPhone})
@@ -269,9 +281,12 @@ export const LogisticsTab: React.FC<LogisticsTabProps> = ({ order }) => {
                 </div>
 
                 <div>
-                  <span className="text-slate-500 block text-xs">Dirección de entrega</span>
+                  <span className="text-slate-500 block text-xs">
+                    Dirección de entrega
+                  </span>
                   <span className="font-medium text-slate-700 block mt-0.5">
-                    {order.deliveryAddress.street} #{order.deliveryAddress.number},{' '}
+                    {order.deliveryAddress.street} #
+                    {order.deliveryAddress.number},{' '}
                     {order.deliveryAddress.neighborhood}
                   </span>
                   {order.deliveryAddress.reference && (
@@ -282,7 +297,9 @@ export const LogisticsTab: React.FC<LogisticsTabProps> = ({ order }) => {
                 </div>
 
                 <div>
-                  <span className="text-slate-500 block text-xs">Chofer de entrega</span>
+                  <span className="text-slate-500 block text-xs">
+                    Chofer de entrega
+                  </span>
                   <span className="font-semibold text-slate-900 block mt-0.5">
                     {order.delivery.driverName
                       ? `${order.delivery.driverName} (${order.delivery.vehiclePlate || 'Vehículo asignado'})`
@@ -311,8 +328,8 @@ export const LogisticsTab: React.FC<LogisticsTabProps> = ({ order }) => {
         </div>
 
         {/* Right Column: Interactive Map (7 cols) */}
-        <div className="lg:col-span-7">
-          <OrderRouteMap order={order} />
+        <div className="min-w-0">
+          <OrderRouteMap order={order} selectedLeg={selectedLeg} />
         </div>
       </div>
     </div>

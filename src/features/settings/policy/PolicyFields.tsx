@@ -72,8 +72,8 @@ export function PolicyCategoryFields({
                         : undefined
                     }
                   />
-                  {spec.key === 'pointsPerCurrencyUnit' && (
-                    <LoyaltyExample rate={form.pointsPerCurrencyUnit} />
+                  {spec.key === 'pointsCurrencyAmount' && (
+                    <LoyaltyExample rate={form.pointsPerCurrencyUnit} amount={form.pointsCurrencyAmount} />
                   )}
                 </Fragment>
               ))}
@@ -259,8 +259,8 @@ function PolicyField({
   );
 }
 // Solo referencia: no es un simulador ni una transacción; no altera el borrador.
-function LoyaltyExample({ rate }: { rate: string }) {
-  const example = loyaltyExample(rate);
+function LoyaltyExample({ rate, amount }: { rate: string; amount: string }) {
+  const example = loyaltyExample(rate, amount);
   if (!example) return null;
   const money = new Intl.NumberFormat('es-EC', {
     style: 'currency',

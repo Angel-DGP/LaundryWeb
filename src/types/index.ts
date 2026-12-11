@@ -152,6 +152,7 @@ export interface DeliverySchedule {
 }
 
 export interface OrderTimelineEvent {
+  createdAt?: string;
   id: string;
   status: OrderStatus;
   label: string;
